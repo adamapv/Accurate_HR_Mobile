@@ -119,7 +119,7 @@ function SignedIn({ me }: { me: Me }) {
   const [starting, setStarting] = useState('');
   // Chat sits at the top of Home, as it sits in the top bar on the web, for a level with the Chat area.
   const canChat = can(me.access, 'chat');
-  const canPo = can(me.access, 'purchase_orders', 'edit'), seesPos = can(me.access, 'purchase_orders');
+  const canPo = can(me.access, 'purchase_orders', 'edit'), seesPos = can(me.access, 'purchase_orders'), canTruck = can(me.access, 'truck_requests');
   const unread = useRead<{ unread: number }>(canChat ? '/chat/unread' : null);
   const canSync = !!(me as unknown as { simpro_jobs_available?: boolean }).simpro_jobs_available;
 
@@ -221,11 +221,12 @@ function SignedIn({ me }: { me: Me }) {
         <AccountMenu name={me.employee.name} detail={[me.company.company_name, me.access_level, me.employee.email].filter(Boolean).join(' · ')} />
       </View>
       {open.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(open.offlineAt)}.`}</Notice>}
-      {(seesPos || canChat || canSync) && (
+      {(seesPos || canChat || canSync || canTruck) && (
         <List>
           {canChat && <Row icon="chatbubbles-outline" tint="violet" title="Chat" sub={unread.data && unread.data.unread > 0 ? `${unread.data.unread > 99 ? '99+' : unread.data.unread} unread` : 'Message the office and your crew'}
-            right={unread.data && unread.data.unread > 0 ? <Pill tone="info">{unread.data.unread > 99 ? '99+' : String(unread.data.unread)}</Pill> : undefined} onPress={() => router.push('/chats')} last={!seesPos && !canSync} />}
-          {seesPos && <Row icon="receipt-outline" tint="violet" title="Purchase orders" sub="Raise one, and see yours" onPress={() => router.push('/pos')} last={!canSync} />}
+            right={unread.data && unread.data.unread > 0 ? <Pill tone="info">{unread.data.unread > 99 ? '99+' : String(unread.data.unread)}</Pill> : undefined} onPress={() => router.push('/chats')} last={!seesPos && !canSync && !canTruck} />}
+          {seesPos && <Row icon="receipt-outline" tint="violet" title="Purchase orders" sub="Raise one, and see yours" onPress={() => router.push('/pos')} last={!canSync && !canTruck} />}
+          {canTruck && <Row icon="car-outline" tint="amber" title="Request a truck" sub="A pick up or a drop off, from the office" onPress={() => router.push('/truck-requests?request=1')} last={!canSync} />}
           {canSync && <Row icon="sync-outline" tint="teal" title={(syncing ? JOB_SYNC.busy : JOB_SYNC.label) as string} sub={synced || 'A job just made in simPRO shows up here'} onPress={() => { void syncJobs(); }} last />}
         </List>
       )}

@@ -98,7 +98,7 @@ export const AREAS = [
   // Licences and tickets (live 23 Nov 2026): whose tickets a level may read (a person's own are always theirs to see and to send in for review). Everyone opens the company-wide
   // Compliance view; Everyone with Can change is the office's part: adding and changing anyone's ticket, the review queue, ticket types, who needs which, and the reminders.
   { key: 'qualifications', label: 'Licences and tickets', group: 'Team', scopes: FULL, actions: [EDIT], live: true,
-    blurb: 'Whose licences and tickets they can read (Their team or Everyone; Everyone opens Compliance). With Everyone and Can change: adding and approving tickets, ticket types, requirements and reminders.' },
+    blurb: 'Whose licences and tickets they can read (Their team or Everyone). Everyone opens the Compliance list and the Licences & tickets board, to read. With Everyone and Can change: adding and approving tickets, ticket types, requirements and reminders.' },
   { key: 'documents', label: 'Employee documents', group: 'Team', scopes: ['none', 'own', 'all'], actions: [EDIT], live: true,
     blurb: 'The HR paperwork kept on each person; Can change is uploading.' },
   // Contracts (live 23 Nov 2026). A person's own contract is always theirs to read and sign once it has been sent. Everyone is reading anyone's contracts on their page;
@@ -142,7 +142,7 @@ export const AREAS = [
   // Who can be booked: a yes or no with no ticks. Only the people whose level says Yes are offered in the booking form and have a booking calendar; they can move
   // or decline a booking made for them and say it is done. `free` like the Field view: it opens no one else's records, so an admin without it still sets it.
   { key: 'takes_bookings', label: 'Takes bookings', group: 'Operations', scopes: COMPANY, actions: [], live: true, free: true,
-    scopeLabels: { all: 'Yes' }, blurb: 'Can be booked: these people are offered in the booking form and have a booking calendar. They see the bookings made for them, and can move one, decline it with a reason or mark it done.' },
+    scopeLabels: { all: 'Yes' }, blurb: 'Can be booked: these people are offered in the booking form and have a booking calendar. They see the bookings made for them, and can move one, postpone it with a reason or mark it done.' },
   // Tasks (26 Nov 2026): things for a driver to do on a day (pick up a pit, take a fuel cell to a yard), put on the driver's day by the office and ticked off on the driver's phone.
   // Their own is the driver's: their own tasks once the day has been published to them, and finishing them. Everyone is the office's: every task and the board, and Can plan tasks is
   // making, changing, moving, cancelling and finishing them. Live from the start, so a level decides it. Managers, admins and owners start with everything; staff and mechanics without.
@@ -152,6 +152,11 @@ export const AREAS = [
   // given tasks. `free` like Takes bookings: it opens no one else's records, so an admin without it still sets it.
   { key: 'takes_tasks', label: 'Takes tasks', group: 'Operations', scopes: COMPANY, actions: [], live: true, free: true,
     scopeLabels: { all: 'Yes' }, blurb: 'Can be given tasks: these people are the drivers. Each has a lane on the schedule and a column on the Tasks board, and sees the tasks put on their day (once the day is published) with a Done button.' },
+  // Truck requests (26 Nov 2026): a person in the field asks for a truck (a pick up, a drop off) from the Field view. It arrives in To plan on the Tasks board and the job's project manager
+  // is told, who puts it on a driver's day. A yes or no with no ticks, `free` like Takes tasks: it opens no one else's records (a person reads only their own requests), so an admin
+  // without it still sets it. Everyone starts with Yes, like Chat, so the field can use it from the first day; a level can turn it off.
+  { key: 'truck_requests', label: 'Truck requests', group: 'Operations', scopes: COMPANY, actions: [], live: true, free: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'Asking for a truck from the Field view: a pick up or a drop off, usually for the job they are on that day. The request goes to the office’s list of tasks to plan and the job’s project manager is told. People see only their own requests.' },
   // Jobs (live 23 Nov 2026): Yes opens the Jobs screen. Choosing a job for their own time, a purchase order or a booking needs no area: everyone has the job list.
   // Can change is who leads a job and whether its time counts as productive; Can copy is the Copy quote and Copy job tools, which write to simPRO.
   { key: 'jobs', label: 'Jobs', group: 'Operations', scopes: COMPANY, actions: [EDIT, COPY_JOBS], live: true,
@@ -188,7 +193,7 @@ export const AREAS = [
   // Deleting: who may delete what was made by mistake or to test (a contract, a person, a leave request...). The app asks first, and never deletes what has
   // been signed or sent to simPRO, Xero or a pay run: those are only archived. Company-wide, like Company setup; it starts with admins and owners only.
   { key: 'records_delete', label: 'Delete records', group: 'Admin', scopes: COMPANY, actions: [], live: true,
-    scopeLabels: { all: 'Yes' }, blurb: 'Deleting contracts, people, documents, leave, expense claims, timesheets and the like that were made by mistake or to test. It always asks first, and never deletes anything signed or sent to simPRO or Xero (that is only archived). Every delete is logged.' },
+    scopeLabels: { all: 'Yes' }, blurb: 'Deleting contracts, people, documents, leave, expense claims, timesheets, licences and tickets and the like that were made by mistake or to test. It always asks first, and never deletes anything signed or sent to simPRO or Xero (that is only archived). Every delete is logged.' },
   { key: 'integrations', label: 'Integrations and logs', group: 'Integrations', scopes: COMPANY, actions: [EDIT], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'simPRO, Xero, Dropbox, email and AccurateJobs connections, and their logs.' },
   // Support requests (ACC-318): asking AccurateHR's own support team for help from inside the app. The scope is whose requests a person sees (their
@@ -261,6 +266,8 @@ const DEFAULTS = {
   // New capabilities (26 Nov 2026): from Manager up, every task and planning them; nobody takes tasks until a level says so.
   tasks: rolesGrant(NONE, G('all', 'edit'), G('all', 'edit')),
   takes_tasks: rolesGrant(NONE, NONE, NONE),
+  // A new capability that starts on for everyone (26 Nov 2026), so the field can ask for a truck from the first day; a level can turn it off.
+  truck_requests: rolesGrant(G('all'), G('all'), G('all')),
   jobs: rolesGrant(NONE, G('all', 'approve'), G('all', 'edit', 'approve')),
   purchase_orders: rolesGrant(G('own', 'edit'), G('all', 'edit'), G('all', 'edit')),
   assets: rolesGrant(G('own'), G('own'), G('all', 'edit')),

@@ -63,6 +63,7 @@ export default function More() {
         <Row icon="notifications-outline" tint="blue" title="Notifications" sub={unreadNotes ? `${unreadNotes} unread` : 'Leave decisions, approvals and tasks'} right={unreadNotes ? <Pill tone="info">{String(unreadNotes)}</Pill> : undefined} onPress={() => router.push('/notifications')} />
         {can(me.access, 'chat') && <Row icon="chatbubbles-outline" tint="violet" title="Chat" sub="Message the office and your crew" onPress={() => router.push('/chats')} />}
         {can(me.access, 'purchase_orders') && <Row icon="receipt-outline" tint="violet" title="Purchase orders" sub="Raise one, and see yours" onPress={() => router.push('/pos')} />}
+        {can(me.access, 'truck_requests') && <Row icon="car-outline" tint="amber" title="Truck requests" sub="Ask for a truck and see your requests" onPress={() => router.push('/truck-requests')} />}
         {can(me.access, 'leave') && <Row icon="calendar-outline" tint="amber" title="My leave" sub="Your balances and requests" onPress={() => router.push('/leave')} />}
         <Row icon="cash-outline" tint="green" title="My expenses" sub="Claim fuel, materials and travel" onPress={() => router.push('/expenses')} />
         {can(me.access, 'allowances') && <Row icon="wallet-outline" tint="teal" title="My allowances" sub="What your time on jobs has earned" onPress={() => router.push('/allowances')} />}
