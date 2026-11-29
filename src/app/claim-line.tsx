@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from 'react';
 import { View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { costCentreOptions, findJob, lastJobLine, lineDraft, lineFormStart, lineJobHint, linePlaceholder, lineProblem, mileageHint, NOT_READ_YET, soleCostCentre, toCents } from '@shared/field-core.js';
+import { costCentreOptions, findJob, gstHint, lastJobLine, lineDraft, lineFormStart, lineJobHint, linePlaceholder, lineProblem, mileageHint, NOT_READ_YET, soleCostCentre, toCents } from '@shared/field-core.js';
 import { filterJobs } from '@shared/pickers-core.js';
 import { useSession } from '@/lib/session';
 import { useRead } from '@/lib/use-read';
@@ -17,7 +17,7 @@ import { Choice, Body, Button, Card, Field, Problem, Screen, Title } from '@/ui'
 
 type Job = { id: string; company_id: string; name: string | null; customer_name?: string | null; site_name?: string | null; sections: { id: string; name: string; cost_centres: { id: string; name: string }[] }[] };
 type Category = { id: string; name: string };
-type Form = { description: string; amount_cents: number; gst_cents: number; category_id: string; line_date: string; mileage_km: number | null; receipt_r2_key: string | null; company_id: string; job_id: string; section_id: string; cost_centre_id: string };
+type Form = { description: string; amount_cents: number; gst: boolean; gst_cents: number; category_id: string; line_date: string; mileage_km: number | null; receipt_r2_key: string | null; company_id: string; job_id: string; section_id: string; cost_centre_id: string };
 type JobLine = { company_id: string; job_id: string | null; section_id: string; cost_centre_id: string };
 const money = (v: string) => v.replace(/[^\d.]/g, '');
 
@@ -30,7 +30,6 @@ export default function ClaimLine() {
   const detail = useRead<{ lines: JobLine[] }>(claimId ? `/expense-claims/${claimId}` : null);
   const [form, setForm] = useState<Form>(() => lineFormStart([], localToday()) as Form);
   const [amount, setAmount] = useState('');
-  const [gst, setGst] = useState('');
   const [km, setKm] = useState('');
   const [onJob, setOnJob] = useState(false);
   const [mode, setMode] = useState<'amount' | 'mileage'>('amount');
@@ -61,7 +60,7 @@ export default function ClaimLine() {
     setUploading(false);
   };
   const add = async () => {
-    const filled: Form = { ...form, amount_cents: toCents(amount) as number, gst_cents: toCents(gst) as number, mileage_km: parseFloat(km) || null };
+    const filled: Form = { ...form, amount_cents: toCents(amount) as number, mileage_km: parseFloat(km) || null };
     const bad = lineProblem(filled, onJob) as string;
     if (bad) return setProblem(bad);
     setBusy(true); setProblem('');
@@ -86,7 +85,9 @@ export default function ClaimLine() {
       {mode === 'amount' ? (
         <View style={{ gap: 12 }}>
           <Field label="Amount ($)" value={amount} onChangeText={v => setAmount(money(v))} keyboardType="decimal-pad" placeholder="0.00" />
-          <Field label="GST ($)" value={gst} onChangeText={v => setGst(money(v))} keyboardType="decimal-pad" placeholder="0.00" />
+          <Body>GST included?</Body>
+          <Choice options={[{ key: 'yes', label: 'Yes' }, { key: 'no', label: 'No' }]} value={form.gst ? 'yes' : 'no'} onChange={v => setForm(f => ({ ...f, gst: v === 'yes' }))} />
+          <Body tone="muted">{gstHint({ ...form, amount_cents: toCents(amount) as number }, fmtMoney) as string}</Body>
           {form.receipt_r2_key
             ? <Card><Body tone="ok">Receipt attached</Body><Button kind="plain" onPress={() => setForm(f => ({ ...f, receipt_r2_key: null }))}>Remove</Button></Card>
             : <Button kind="plain" icon="camera-outline" onPress={() => { void snap(); }} busy={uploading}>Take a photo of the receipt</Button>}

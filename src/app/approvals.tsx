@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Modal, Platform, View } from 'react-native';
 import { Redirect, useLocalSearchParams } from 'expo-router';
 import { can } from '@shared/access.js';
-import { approvalDraft, approvalKindsFor, approvalPath, approvalRowOf, approvalSaid, leaveBoardAsk, rejectAsk } from '@shared/field-core.js';
+import { approvalDraft, approvalKindsFor, approvalPath, approvalRowOf, approvalSaid, leaveBoardAsk, leaveShortAsk, leaveShortSend, rejectAsk } from '@shared/field-core.js';
 import { useSession } from '@/lib/session';
 import { useRead } from '@/lib/use-read';
 import { fmtDate, fmtTime, parseDay } from '@/lib/dates';
@@ -46,12 +46,14 @@ function Queue({ kind }: { kind: Kind }) {
   const [problem, setProblem] = useState('');
   const [rejecting, setRejecting] = useState<Row | null>(null);
   const [reason, setReason] = useState('');
+  // Leave the balance is not expected to cover asks what happens to the hours not covered (the shared rule's question): `short` is that question and the request it is for.
+  const [short, setShort] = useState<{ r: Row; ask: { title: string; body: string; label: string; options: string[][] } } | null>(null);
   const rows = list.data?.rows;
 
-  const decide = async (r: Row, action: 'approve' | 'reject', note = '') => {
+  const decide = async (r: Row, action: 'approve' | 'reject', note = '', extra: Record<string, unknown> = {}) => {
     setBusy(r.id); setProblem(''); setSaid('');
     try {
-      await api(approvalPath(kind, r.id, action) as string, { method: 'POST', body: approvalDraft(note) });
+      await api(approvalPath(kind, r.id, action) as string, { method: 'POST', body: { ...(approvalDraft(note) as Record<string, unknown>), ...extra } });
       setSaid(`${approvalSaid(action) as string}: ${r.employee_name || ''}`.trim());
       await list.reload(); changed();
     } catch (e) { setProblem(e instanceof Error ? e.message : 'Something went wrong. Try again.'); }
@@ -64,9 +66,18 @@ function Queue({ kind }: { kind: Kind }) {
       const check = await api<Record<string, unknown>>(`/leave-requests/${r.id}/schedule-check`).catch(() => null);
       setBusy('');
       const ask = leaveBoardAsk(check ? [check] : [], day) as { title: string; body: string; confirmLabel: string } | null;
-      if (ask) return Alert.alert(ask.title, ask.body, [{ text: 'Cancel', style: 'cancel' }, { text: ask.confirmLabel, onPress: () => { void decide(r, 'approve'); } }]);
+      if (ask) return Alert.alert(ask.title, ask.body, [{ text: 'Cancel', style: 'cancel' }, { text: ask.confirmLabel, onPress: () => { void afterBoard(r); } }]);
     }
-    void decide(r, 'approve');
+    void afterBoard(r);
+  };
+  const afterBoard = async (r: Row) => {
+    if (kind.key !== 'leave') return decide(r, 'approve');
+    if (!leaveShortAsk([r], null, fmt.fmtHours)) return decide(r, 'approve');
+    setBusy(r.id);
+    const types = await api<{ rows: { id: string; name: string; paid: boolean }[] }>('/leave-types').catch(() => null);
+    setBusy('');
+    const ask = leaveShortAsk([r], types?.rows || [], fmt.fmtHours) as { title: string; body: string; label: string; options: string[][] } | null;
+    if (ask) setShort({ r, ask }); else void decide(r, 'approve');
   };
   const ask = rejectAsk(kind) as { title: string; label: string; confirmLabel: string };
 
@@ -94,6 +105,20 @@ function Queue({ kind }: { kind: Kind }) {
             </Card>
           );
         })}
+
+      <Modal visible={!!short} transparent animationType="slide" onRequestClose={() => setShort(null)}>
+        <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' }}>
+          <View style={{ backgroundColor: t.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, gap: 12 }}>
+            <Body strong>{short?.ask.title}</Body>
+            <Body tone="muted">{short?.ask.body}</Body>
+            <Body strong>{short?.ask.label}</Body>
+            {short?.ask.options.map(([key, words]) => (
+              <Button key={key} kind={key === 'keep' ? 'primary' : 'plain'} onPress={() => { const x = short; setShort(null); if (x) void decide(x.r, 'approve', '', (leaveShortSend([x.r], key) as Map<string, Record<string, unknown>>).get(x.r.id) || {}); }}>{words}</Button>
+            ))}
+            <Button kind="plain" onPress={() => setShort(null)}>Cancel</Button>
+          </View>
+        </View>
+      </Modal>
 
       <Modal visible={!!rejecting} transparent animationType="slide" onRequestClose={() => setRejecting(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' }}>

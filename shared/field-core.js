@@ -360,8 +360,42 @@ export const NO_SUPPLIERS = 'No suppliers yet — they’re copied from simPRO o
 // The Raise PO form after a job is chosen: its company and number, its cost centre when it has only one, and the supplier kept only if it is the same company's
 // (suppliers belong to a company).
 export const poPickJob = (form, j) => ({ ...form, company_id: j?.company_id || '', job_id: j?.id || '', ...soleCostCentre(j), vendor_id: j?.company_id === form.company_id ? form.vendor_id : '' });
-// A PO can be raised once it has a supplier, a job and the job's cost centre.
-export const poReady = form => !!(form.vendor_id && form.job_id && form.section_id && form.cost_centre_id);
+// A PO is for a job (on one of its cost centres) or for stock (to one of the company's stock locations: simPRO's storage devices). A PO from before stock POs has no kind and is for a job.
+export const PO_KINDS = [['job', 'For a job'], ['stock', 'For stock']];
+export const poKind = x => x?.kind === 'stock' ? 'stock' : 'job';
+// What each kind of Raise PO says, and the button that starts it (on Home and on the POs tab).
+export const PO_WORDS = {
+  job: { title: 'Raise a PO', sub: 'Creates the purchase order in simPRO now and gives you its number.', button: 'Raise a PO' },
+  stock: { title: 'Raise a stock PO', sub: 'Creates a purchase order for stock in simPRO now and gives you its number. It is not for a job.', button: 'Stock PO' },
+  kindLabel: 'What is it for?',
+  location: 'Stock location',
+  noLocations: 'simPRO has no stock location for this company yet — ask the office to set one up.',
+  noLocationsRead: 'The stock locations could not be read from simPRO.',
+  company: 'Company'
+};
+export const poWords = x => PO_WORDS[poKind(x)];
+// Where Raise a PO opens from (the address's ?raise=): 'stock' is a PO for stock; '1' is a PO for a job with none chosen; anything else is the key of the job it was started from.
+export const poRaiseFrom = raw => raw === 'stock' ? { kind: 'stock', jobRef: '' } : { kind: 'job', jobRef: raw && raw !== '1' ? String(raw) : '' };
+// The Raise PO form as it opens. A PO for stock has no job to say which company it is for, so it starts on the default one (the person chooses only when there are several).
+export const poStart = (kind, defaultCompanyId) => ({ kind: kind === 'stock' ? 'stock' : 'job', company_id: kind === 'stock' ? String(defaultCompanyId || '') : '', vendor_id: '', job_id: '', section_id: '', cost_centre_id: '', storage_device_id: '', reference: '', notes: '' });
+// Switching between the two kinds: what was chosen for the other kind is cleared; the reference and note stay, and so does the supplier when it is still the same company's.
+export const poPickKind = (form, kind, defaultCompanyId) => {
+  const to = kind === 'stock' ? 'stock' : 'job';
+  if (poKind(form) === to) return form;
+  const next = poStart(to, defaultCompanyId);
+  return { ...next, reference: form.reference || '', notes: form.notes || '', vendor_id: next.company_id && next.company_id === form.company_id ? form.vendor_id : '' };
+};
+// The company of a PO for stock: its supplier and stock location are that company's, so a different company clears them.
+export const poPickCompany = (form, companyId) => String(companyId) === form.company_id ? form : { ...form, company_id: String(companyId), vendor_id: '', storage_device_id: '' };
+// The stock location a PO for stock goes to, from the company's list (GET /storage-devices → rows): the one chosen while it is still on the list, else the only one there is, else
+// none and the person chooses.
+export const stockDevice = (form, rows) => (rows || []).some(r => r.id === form.storage_device_id) ? form.storage_device_id : (rows || []).length === 1 ? rows[0].id : '';
+// A PO can be raised once it has a supplier and either a job with its cost centre or, for stock, a stock location (`devices`: the company's list).
+export const poReady = (form, devices) => poKind(form) === 'stock' ? !!(form.vendor_id && stockDevice(form, devices)) : !!(form.vendor_id && form.job_id && form.section_id && form.cost_centre_id);
+// What is sent to POST /purchase-orders.
+export const poBody = (form, devices) => poKind(form) === 'stock'
+  ? { kind: 'stock', company_id: form.company_id, vendor_id: form.vendor_id, storage_device_id: stockDevice(form, devices), reference: form.reference, notes: form.notes }
+  : { kind: 'job', company_id: form.company_id, vendor_id: form.vendor_id, job_id: form.job_id, section_id: form.section_id, cost_centre_id: form.cost_centre_id, reference: form.reference, notes: form.notes };
 // The suppliers as the box lists them: the person's starred ones under their own heading, then the rest; one list with no heading when none is starred.
 // → [{ key, title, rows: [{ key, title }] }]
 export function supplierGroups(suppliers, starred) {
@@ -373,12 +407,12 @@ export function supplierGroups(suppliers, starred) {
 // A person's starred suppliers after one is starred or has its star taken off.
 export const starredAfter = (starred, vendorId, on) => on ? [...(starred || []).filter(x => x !== vendorId), vendorId] : (starred || []).filter(x => x !== vendorId);
 // What is said under a PO number once it is raised (POST /purchase-orders → po).
-export const poRaisedText = po => `${po.vendor_name} · ${po.job_label} — ${po.cost_centre_label}. Give this number to the supplier; add the materials in simPRO when the receipt comes in.`;
+export const poRaisedText = po => `${po.vendor_name} · ${poKind(po) === 'stock' ? 'for stock' : po.job_label} — ${po.cost_centre_label}. Give this number to the supplier; add the materials in simPRO when the receipt comes in.`;
 // The phone's PO list: what it says it lists (a level with Everyone sees who raised each one), and a PO's lines under its number.
 export const poListSub = everyones => everyones ? 'Every PO raised here, newest first.' : 'The POs you’ve raised, newest first. Tap one to copy its number.';
 export const poJobLine = p => `${p.job_label || ''}${p.cost_centre_label ? ` — ${p.cost_centre_label}` : ''}`;
 export const poMeta = (p, everyones) => [p.reference && `Ref ${p.reference}`, everyones && p.created_by_name && `by ${p.created_by_name}`].filter(Boolean).join(' · ');
-export const poEmptyText = configured => configured ? 'No POs raised yet. Tap Raise a PO when you need a number for a supplier.' : 'simPRO isn’t connected yet — ask the office.';
+export const poEmptyText = configured => configured ? 'No POs raised yet. Tap Raise a PO when you need a number for a supplier, or Stock PO when it is for stock and not a job.' : 'simPRO isn’t connected yet — ask the office.';
 
 // ---- policies and documents ----
 // What a person is told as they confirm a policy or document with their typed name: signing it, or acknowledging it.
@@ -446,7 +480,7 @@ export function leavePreviewNotes(p, asked, { fmtDate, fmtHours }) {
   const short = p.balance_after != null && p.balance_after < 0;
   const out = [{ tone: short ? 'warn' : 'info', lines: [
     `${fmtHours(p.hours)} · ${plural(p.working_days, 'working day')}`,
-    p.balance != null && `${p.type?.name || 'Balance'}: ${fmtHours(p.balance)} now, ${fmtHours(p.balance_after)} after this${p.waiting_hours > 0 ? ` and the ${fmtHours(p.waiting_hours)} already waiting` : ''}.`,
+    p.balance != null && `${p.type?.name || 'Balance'}: ${fmtHours(p.balance)} now, ${p.balance_at_start != null ? `about ${fmtHours(p.balance_at_start)} by the day it starts, ` : ''}${fmtHours(p.balance_after)} after this${p.waiting_hours > 0 ? ` and the ${fmtHours(p.waiting_hours)} already waiting` : ''}.`,
     short && 'That is more than the balance. It can still be sent: a manager decides.',
     !p.hours_kept && asked !== '' && asked != null && `${fmtHours(Number(asked))} is more than those days hold, so the working days are used.`].filter(Boolean) }];
   if (p.overlaps?.length) out.push({ tone: 'warn', lines: [`You already have ${plural(p.overlaps.length, 'request')} on these days: ${p.overlaps.map(o => `${range(day10(o.start_date), day10(o.end_date), fmtDate)} (${o.status})`).join(', ')}.`] });
@@ -498,8 +532,13 @@ export function simproCostText(state, error) {
   if (state === 'pending' || state === 'removing') return { text: 'Waiting to go to simPRO', failed: false };
   return { text: `Not sent to simPRO: ${error || 'unknown'}`, failed: true };
 }
-// A new line as its form opens: today, the first category, and the job another line on this claim was charged to (`lastLine`), if one was.
-export const lineFormStart = (cats, today, lastLine) => ({ description: '', amount_cents: 0, gst_cents: 0, category_id: (cats || [])[0]?.id || '', line_date: today, mileage_km: null, receipt_r2_key: null,
+// GST is never typed. A line says whether its amount includes GST, and the GST in it is one eleventh (the amount is the price plus a tenth).
+export const gstOf = amountCents => Math.max(0, Math.round((Number(amountCents) || 0) / 11));
+// Under the GST switch: what it comes to.
+export const gstHint = (form, fmtMoney) => !form.gst ? 'No GST in this amount.'
+  : form.amount_cents > 0 ? `${fmtMoney(gstOf(form.amount_cents))} of the amount is GST (one eleventh).` : 'Worked out for you: one eleventh of the amount.';
+// A new line as its form opens: today, the first category, GST included, and the job another line on this claim was charged to (`lastLine`), if one was.
+export const lineFormStart = (cats, today, lastLine) => ({ description: '', amount_cents: 0, gst: true, gst_cents: 0, category_id: (cats || [])[0]?.id || '', line_date: today, mileage_km: null, receipt_r2_key: null,
   company_id: lastLine?.company_id || '', job_id: lastLine?.job_id || '', section_id: lastLine?.section_id || '', cost_centre_id: lastLine?.cost_centre_id || '' });
 export const lastJobLine = lines => [...(lines || [])].reverse().find(l => l.job_id);
 export const linePlaceholder = mode => mode === 'mileage' ? 'e.g. Site visit, Coles Brunswick' : 'e.g. BP fuel — van #4';
@@ -507,11 +546,14 @@ export const linePlaceholder = mode => mode === 'mileage' ? 'e.g. Site visit, Co
 export const lineProblem = (form, onJob) => !String(form.description || '').trim() ? 'Description is required'
   : onJob && !(form.job_id && form.section_id && form.cost_centre_id) ? 'Choose the job, section and cost centre this is charged to' : '';
 // What a line is sent as: no job unless it is charged to one, and either an amount or a distance (the server works a distance out at the rate).
+// Whether the amount includes GST goes as `gst`, with the figure worked out from it (the server works it out again); a distance has none.
 export function lineDraft(form, claimId, onJob, mode) {
   const body = { ...form, claim_id: claimId };
   if (!onJob) Object.assign(body, { company_id: '', job_id: '', section_id: '', cost_centre_id: '' });
   if (mode === 'mileage') body.amount_cents = 0;
   else body.mileage_km = null;
+  body.gst = mode !== 'mileage' && !!form.gst;
+  body.gst_cents = body.gst ? gstOf(body.amount_cents) : 0;
   return body;
 }
 // Under the Distance box: what it comes to, the rate, or that there is no rate yet.
@@ -614,7 +656,7 @@ export const docConfirmPath = doc => `/documents/${doc.id}/${doc.requires_signat
 export function assetTiles(rows, fmtMoney) {
   const all = rows || [], attention = all.filter(a => ['poor', 'lost'].includes(String(a.condition || '').toLowerCase()));
   return [
-    { key: 'items', label: 'Items with you', value: all.length, sub: `${new Set(all.map(a => a.category_name).filter(Boolean)).size || 0} categories` },
+    { key: 'items', label: 'Items with you', value: all.length, sub: plural(new Set(all.map(a => a.category_name).filter(Boolean)).size || 0, 'category', 'categories') },
     { key: 'value', label: 'Total value', value: fmtMoney(all.reduce((s, a) => s + (a.current_value_cents || 0), 0), { whole: true }), sub: 'Current value on the register' },
     { key: 'attention', label: 'Needs attention', value: attention.length, tone: attention.length ? 'warn' : undefined, sub: attention.length ? 'Reported as damaged or faulty' : 'All in good order' }];
 }
@@ -685,6 +727,27 @@ export const notifReadPath = n => `/notifications/${n.id}/read`;
 export const emailSwitch = (emailOn, email) => ({ label: emailOn ? 'Turn off email notifications' : 'Turn on email notifications',
   said: emailOn ? 'Notification emails off' : `Notification emails on — they go to ${email}`, draft: { email_notifications: !emailOn } });
 export const emailIsOn = e => e.email_notifications !== 0;
+// Notifications on this device (the browser's own alerts, "push"). The app's `usePush` says how it stands: 'subscribed' and 'unsubscribed' are the switch
+// (`pushSwitch`); any other state where the device cannot be switched on gets a note that says why and what to do (`pushNote`), never a blank, so nobody is left
+// with only the email switch and no way to tell. 'checking' (still finding out) says nothing yet.
+export const pushSwitch = subscribed => ({ label: subscribed ? 'Turn off notifications on this device' : 'Turn on notifications on this device',
+  said: subscribed ? 'Notifications off on this device' : 'Notifications on for this device' });
+// `ios` is Safari on an iPhone or iPad that has not been added to the Home Screen: there the browser has no notifications at all until the app is opened from the
+// Home Screen, so the note is a button that shows the steps (`steps: true`). The others are read-only.
+export function pushNote(status, ios) {
+  if (status === 'unsupported' && ios) return { label: 'Notifications need the Home Screen', sub: 'Tap to see how to add AccurateHR to it', steps: true };
+  if (status === 'unsupported') return { label: 'Notifications aren’t available in this browser', sub: 'Try Chrome or Safari. The bell menu still shows everything.' };
+  if (status === 'denied') return { label: 'Notifications are blocked on this device', sub: 'Allow them for AccurateHR in your browser’s site settings (or in your phone’s Settings, under Notifications), then reload this page.' };
+  if (status === 'unconfigured') return { label: 'Notifications aren’t switched on yet', sub: 'The app isn’t set up to send them yet, so there’s nothing to change on this device. The bell menu still shows everything.' };
+  if (status === 'error') return { label: 'Couldn’t check notifications on this device', sub: 'Reload this page to try again.' };
+  return null;
+}
+// Add to Home Screen on an iPhone or iPad (its Safari never offers to install). From the notifications note it adds why: notifications only work from the Home Screen.
+export const HOME_SCREEN_STEPS = { title: 'Add to Home Screen', confirmLabel: 'Got it',
+  body: 'In Safari, tap the Share button at the bottom of the screen, then choose Add to Home Screen. AccurateHR then opens full screen from your Home Screen, like an app.' };
+export const homeScreenSteps = forNotifications => forNotifications
+  ? { ...HOME_SCREEN_STEPS, body: `${HOME_SCREEN_STEPS.body} Notifications only work from there: open AccurateHR from its new icon, then turn them on from More (or your account menu). An iPhone needs iOS 16.4 or later.` }
+  : HOME_SCREEN_STEPS;
 // The morning note: a short note of the person's day, at an hour they choose.
 export const DAY_NOTE_HOURS = [5, 6, 7, 8, 9];
 export const hourLabel = h => `${h} am`;
@@ -1526,10 +1589,11 @@ export function weekBars(week, expected, today) {
 }
 // This week's hours as a card: how far through the expected hours, where the week stands in a line and a pill, and what Submit says.
 // → { hours, pct, sub, pill: { tone, text } or null, foot, toSend, canSend, sendLabel, submitted }
-export function weekCard(week, { expected, fromJobs, canSubmit = true }) {
+// today is the company's own date (days after it are not sent); with none, no day counts as ready.
+export function weekCard(week, { expected, fromJobs, canSubmit = true, today }) {
   const hours = week ? week.total_hours : null;
   const cards = week?.cards || [], stillOn = cards.some(c => !c.clock_off), waiting = (week?.pending || 0) > 0;
-  const wk = weekState(week), toSend = fromJobs ? [] : daysToSend(week);
+  const wk = weekState(week), toSend = fromJobs || !today ? [] : daysToSend(week, today);
   const canSend = !!canSubmit && !!week && toSend.length > 0 && !waiting;
   const pill = !week ? null : wk.status === 'approved' ? { tone: 'ok', text: 'Approved' }
     : wk.status === 'submitted' ? { tone: 'info', text: `${plural(wk.submitted, 'day')} waiting for approval` }
@@ -1609,10 +1673,59 @@ export function leaveBoardAsk(checks, fmtDay) {
     body: `${lines.join('\n\n')}\n\nThe day is held on the schedule board as approved leave.` };
 }
 // A row of each kind, as a list shows it: { title, meta, notes: [lines], flags: [text] }.
+// A request's balance figures: what they are expected to have on the day the leave starts and after it (the server's forecast, which counts what accrues until then), or, from a
+// server that sends none, the balance now less the hours. note() is the working, for a hover or a line of small print.
+export function leaveBalanceFigures(r) {
+  const has = r.balance_at_start != null && r.balance_after != null;
+  const now = r.balance_hours == null ? null : Number(r.balance_hours);
+  const at_start = has ? Number(r.balance_at_start) : null;
+  const after = has ? Number(r.balance_after) : r.status && r.status !== 'submitted' ? null : now == null ? null : now - Number(r.hours_requested || 0);
+  const accrual = has ? Number(r.accrual_hours) || 0 : 0;
+  return { at_start, after, accrual, estimated: has,
+    note: (fmtHours, fmtDate) => !has ? (now == null ? '' : `${fmtHours(now)} now`)
+      : `${now != null ? `${fmtHours(now)} now. ` : ''}About ${fmtHours(accrual)} more is expected by ${fmtDate ? fmtDate(day10(r.start_date)) : day10(r.start_date)}${r.accrual_from ? `, counted from ${fmtDate ? fmtDate(r.accrual_from) : r.accrual_from}` : ''}. An estimate: payroll has the exact figure.` };
+}
+// What the approver chose for the hours a request's balance was not expected to cover, in words, or '' when nothing was chosen.
+export function leaveShortChoiceText(r) {
+  let c = r?.short_choice;
+  if (typeof c === 'string') { try { c = JSON.parse(c); } catch { c = null; } }
+  return !c?.choice ? '' : c.choice === 'unpaid' ? 'Hours not covered: unpaid' : 'Hours not covered: taken as other leave';
+}
+// Approving leave that is expected to take the balance below nothing asks first what happens to the hours not covered (30 Nov 2026), for one request or several approved together:
+// all of it as the leave asked for, the rest as another paid leave type, or the rest unpaid. `rows` are the requests being approved (as the approver's list gives them) and `types`
+// the company's leave types (GET /leave-types → rows). null when nothing goes short, so nothing needs asking. Else the question: { title, label, body, options: [[key, words]] }
+// where a key is 'keep', 'leave:<type id>' or 'unpaid'. The same question is asked on a computer and on a phone.
+export function leaveShortAsk(rows, types, fmtHours) {
+  const short = (rows || []).map(r => ({ r, f: leaveBalanceFigures(r) })).filter(x => x.f.estimated && x.f.after < 0)
+    .map(x => ({ ...x, hours: Math.min(Number(x.r.hours_requested) || 0, -x.f.after) }));
+  if (!short.length) return null;
+  const one = short.length === 1 && rows.length === 1 ? short[0] : null;
+  const typeIds = new Set(short.map(x => x.r.leave_type_id));
+  const others = (types || []).filter(t => t.paid && !(typeIds.size === 1 && typeIds.has(t.id)));
+  return one ? { title: `${one.r.employee_name} is short ${fmtHours(one.hours)} of ${one.r.type_name}`, label: 'The hours not covered', confirmLabel: 'Approve',
+    body: `This leave is ${fmtHours(Number(one.r.hours_requested))}. They are expected to have ${fmtHours(one.f.at_start)} on the day it starts, so ${fmtHours(one.hours)} is not covered. Choose what happens to those hours. It can still be changed in the pay cycle.`,
+    options: [['keep', `Approve all of it as ${one.r.type_name} (the balance goes below nothing)`], ...others.map(t => [`leave:${t.id}`, `Take the ${fmtHours(one.hours)} as ${t.name}`]), ['unpaid', `Leave the ${fmtHours(one.hours)} unpaid`]] }
+    : { title: `${plural(short.length, 'request')} of the ${rows.length} ${short.length === 1 ? 'goes' : 'go'} below nothing`, label: 'The hours not covered, for each of them', confirmLabel: 'Approve',
+      body: `${short.map(x => `${x.r.employee_name}: ${fmtHours(x.hours)} of ${x.r.type_name} not covered`).join('\n')}\n\nChoose what happens to those hours. One answer covers each of them, and it can still be changed in the pay cycle.`,
+      options: [['keep', 'Approve all of it as the leave asked for (the balances go below nothing)'], ...others.map(t => [`leave:${t.id}`, `Take the hours not covered as ${t.name}`]), ['unpaid', 'Leave the hours not covered unpaid']] };
+}
+// What to send with each approval once the approver has answered: Map(request id → the extra body fields). Only a request that goes short carries a choice, and one already of the
+// leave type chosen is approved as it is.
+export function leaveShortSend(rows, pick) {
+  const out = new Map((rows || []).map(r => [r.id, {}]));
+  if (!pick || pick === 'keep') return out;
+  for (const r of rows || []) {
+    const f = leaveBalanceFigures(r);
+    if (!(f.estimated && f.after < 0)) continue;
+    if (pick === 'unpaid') out.set(r.id, { short_choice: { choice: 'unpaid' } });
+    else if (String(pick).slice(6) !== r.leave_type_id) out.set(r.id, { short_choice: { choice: 'leave', leave_type_id: String(pick).slice(6) } });
+  }
+  return out;
+}
 export function leaveApprovalRow(r, fmtDate, fmtHours) {
-  const after = r.balance_hours == null ? null : Number(r.balance_hours) - Number(r.hours_requested || 0);
+  const f = leaveBalanceFigures(r), after = f.after;
   return { title: r.employee_name, meta: `${r.type_name} · ${r.start_date === r.end_date ? fmtDate(r.start_date) : `${fmtDate(r.start_date)} – ${fmtDate(r.end_date)}`} · ${fmtHours(r.hours_requested)}`,
-    notes: [after == null ? null : `Balance after: ${fmtHours(after)}`, r.clash_count > 0 ? `${r.clash_count} on the team off then${r.clash_names ? `: ${r.clash_names}` : ''}` : null, r.reason || null].filter(Boolean), flags: after != null && after < 0 ? ['Goes below nothing'] : [] };
+    notes: [f.at_start == null ? null : `Balance on the day it starts: about ${fmtHours(f.at_start)}`, after == null ? null : `Balance after: ${fmtHours(after)}`, r.clash_count > 0 ? `${r.clash_count} on the team off then${r.clash_names ? `: ${r.clash_names}` : ''}` : null, r.reason || null].filter(Boolean), flags: after != null && after < 0 ? ['Goes below nothing'] : [] };
 }
 export const dayApprovalRow = (r, fmtDate, fmtHours) => ({ title: r.employee_name, meta: `${fmtDate(r.work_date)} · ${fmtHours(r.total_hours)}`, notes: [r.submitted_at ? `Submitted ${fmtDate(r.submitted_at)}` : null].filter(Boolean),
   flags: (r.flags || []).map(f => f.text) });

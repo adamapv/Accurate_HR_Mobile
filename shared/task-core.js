@@ -3,6 +3,8 @@
 // all use this one module, so what may be saved, who may do what, how the board's columns fill and what the driver sees are the same everywhere. Logic only: nothing here
 // reads the page, storage or the clock.
 //
+// A truck request (see "a truck request" below) is an ordinary task made by the person in the field: it arrives in To plan with who asked and the day they would like it.
+//
 // A task is in one of four states. 'todo' (To plan) has no driver and no day; 'planned' has both and is on that driver's day; 'done' was finished (by the driver, or by
 // the office on their behalf); 'cancelled' is kept but off every list. A task a driver has not finished stays on their day until it is done: the days before today
 // carry over.
@@ -114,6 +116,85 @@ export function taskDraft(form) {
     company_id, job_id, assignee_id: form.assignee_id || '', task_date: form.task_date || '', repeat_weeks: form.assignee_id && form.task_date ? Number(form.repeat_weeks) || 0 : 0 };
 }
 export const formProblem = form => cleanTask(taskDraft(form)).error || '';
+
+// ---- a truck request: a task made by the person in the field ----
+// Someone on a job who needs a truck (a pick up, a drop off) asks for one from the Field view (the Truck requests area). It is an ordinary task that arrives in To plan, with who
+// asked (requested_by) and the day they would like it (wanted_on); the job's project manager is told and puts it on a driver's day, the way any task is planned. The requester never
+// picks a driver or a day. The form opens on the job they are scheduled on, which one tap loads: the job, and its site address as the drop off.
+export const REQUEST_WORDS = {
+  screen: 'Truck requests', button: 'Request a truck', title: 'Request a truck', load: 'Load job info for', tomorrow: 'Tomorrow', noJob: 'Nothing is published for you today. Choose the job below, or leave it blank.',
+  loaded: 'Loaded', what: 'What needs moving?', whatHint: 'e.g. Pick up 20m of 100mm pipe', from: 'Pick up from', to: 'Drop off at', swap: 'Swap pick up and drop off', job: 'Job', wanted: 'When do you need it?',
+  wantedHint: 'Optional', notes: 'Notes', notesHint: 'A time, a gate code, who to ask for', send: 'Send request', sending: 'Sending…', mine: 'My requests', noMine: 'You have not asked for a truck yet.',
+  cancel: 'Cancel request', cancelled: 'Request cancelled', wanted_on: 'Wanted', by: 'Requested by', needsSignal: 'Needs signal: nothing has been sent. Your request is still here, try again when you have signal.',
+};
+export const sentWords = told => (told?.pm ? `Sent. ${told.pm} has been told.` : told?.count > 0 ? 'Sent. The office has been told.' : 'Sent. It is on the list to plan.');
+export const canRequestTruck = access => can(access, 'truck_requests');
+// What a request sends ({ title, notes, from_place, to_place, their map points, company_id, job_id, wanted_on, client_ref }) cleaned: { values } or { error }. `today` is the company's
+// day: a request is never for a day that has gone. The driver and the day stay empty (the office plans it), and client_ref (8 to 64 characters) makes a send repeated after a lost
+// answer count once.
+export function cleanRequest(body, today) {
+  const b = body || {};
+  const wanted_on = two(b.wanted_on) || null;
+  if (wanted_on && !ymdOk(wanted_on)) return { error: 'choose a valid day' };
+  if (wanted_on && ymdOk(today) && wanted_on < today) return { error: 'choose today or a later day' };
+  const input = cleanTask({ title: b.title, notes: b.notes, from_place: b.from_place, from_lat: b.from_lat, from_lng: b.from_lng, to_place: b.to_place, to_lat: b.to_lat, to_lng: b.to_lng,
+    job_id: b.job_id, company_id: b.company_id });
+  if (input.error) return { error: 'say what needs moving' };
+  const ref = two(b.client_ref), client_ref = /^[A-Za-z0-9_-]{8,64}$/.test(ref) ? ref : null;
+  return { values: { ...input.values, assignee_id: null, task_date: null, wanted_on, client_ref } };
+}
+export const requestStart = () => ({ title: '', notes: '', from_place: '', from_lat: null, from_lng: null, to_place: '', to_lat: null, to_lng: null, job_key: '', job_addr: '', wanted_on: '', client_ref: '' });
+// What the form sends.
+export function requestDraft(form) {
+  const cut = String(form.job_key || '').indexOf(':');
+  const company_id = cut > 0 ? form.job_key.slice(0, cut) : '', job_id = cut > 0 ? form.job_key.slice(cut + 1) : '';
+  return { title: form.title, notes: form.notes, from_place: form.from_place, from_lat: form.from_lat, from_lng: form.from_lng, to_place: form.to_place, to_lat: form.to_lat, to_lng: form.to_lng,
+    company_id, job_id, wanted_on: form.wanted_on || '', client_ref: form.client_ref || '' };
+}
+export const requestProblem = (form, today) => cleanRequest(requestDraft(form), today).error || '';
+// The jobs the person is scheduled on that the form can load: today's (a job once, an activity never), or else tomorrow's when nothing is published for today.
+// → { when: 'today' | 'tomorrow' | 'none', rows } where a row is a schedule row as GET /schedule/mine gives it.
+export function loadableJobs(schedule, today) {
+  const on = date => (schedule || []).filter(r => r.job_id && !r.activity && r.work_date === date).filter((r, i, all) => all.findIndex(x => x.company_id === r.company_id && x.job_id === r.job_id) === i);
+  const now = on(today);
+  if (now.length) return { when: 'today', rows: now };
+  const next = ymdOk(today) ? on(addDays(today, 1)) : [];
+  return next.length ? { when: 'tomorrow', rows: next } : { when: 'none', rows: [] };
+}
+export const loadText = r => `#${r.job_id}${r.job_name ? ` ${r.job_name}` : ''}`;
+// The form once a job has been loaded: the job, and its site address as the drop off (the usual case: bring something to site). The address goes where the last loaded one sat (it may
+// have been swapped), else into a drop off that is still empty; a pick up or drop off the person typed is never replaced. `row` needs site_address (and its map point) to fill one.
+export function fillFromJob(form, row) {
+  const next = { ...form, job_key: `${row.company_id || ''}:${row.job_id}` };
+  const addr = clip(row.site_address, PLACE_MAX);
+  if (!addr) return next;
+  const was = two(form.job_addr);
+  const box = was && two(form.to_place) === was ? 'to' : was && two(form.from_place) === was ? 'from' : !two(form.to_place) ? 'to' : null;
+  if (!box) return next;
+  next[`${box}_place`] = addr; next[`${box}_lat`] = coord(row.site_lat, -90, 90); next[`${box}_lng`] = coord(row.site_lng, -180, 180); next.job_addr = addr;
+  return next;
+}
+// What a picked address goes into a pick up or drop off box as: the street and the suburb.
+export const placeOf = a => [a?.address_line1, a?.suburb].filter(Boolean).join(', ');
+// Pick up and drop off the other way round (take something away from the job instead of bringing it).
+export const swapPlaces = form => ({ ...form, from_place: form.to_place, from_lat: form.to_lat, from_lng: form.to_lng, to_place: form.from_place, to_lat: form.from_lat, to_lng: form.from_lng });
+// A request as its requester reads it: where it is up to, in words.
+export function requestStatusWords(row) {
+  const s = row?.status;
+  if (s === 'done') return 'Done';
+  if (s === 'cancelled') return 'Cancelled';
+  if (s === 'planned') return row.cant_at ? `Couldn’t be done${cantWords(row) ? `: ${cantWords(row)}` : ''}` : `Planned${ymdOk(row.task_date) ? ` for ${dayWords(row.task_date)}` : ''}`;
+  return 'Waiting to be planned';
+}
+export const requestTone = row => (row?.status === 'planned' && row.cant_at ? 'warn' : STATUS_TONE[row?.status] || 'warn');
+// Only the requester may take a request back, and only while nobody has put it on a driver's day.
+export const requestCancellable = row => row?.status === 'todo';
+// The first line of what the project manager is told: who asked and which job.
+export const requestNoteTitle = row => `Truck wanted: ${taskTitle(row)}`;
+export function requestNoteBody({ who, job, row }) {
+  const lines = [[who, job ? `for ${job}` : ''].filter(Boolean).join(' '), ymdOk(row.wanted_on) ? `Wanted ${dayWords(row.wanted_on)}` : '', [two(row.from_place), two(row.to_place)].filter(Boolean).join(' to ')];
+  return lines.filter(Boolean).join('. ');
+}
 
 // ---- who may do what ----
 // What `me` may do to a task with these grants. Whoever plans tasks (the Tasks area at Everyone with Can plan) may change, move, finish, cancel and bring back any task.

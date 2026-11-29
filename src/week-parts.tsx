@@ -18,7 +18,7 @@ const hoursText = (n: number) => `${Number(n || 0).toFixed(1).replace(/\.0$/, ''
 // `onSubmit` is offered when there are days to send; `onPullBack` when some are with the approver. With neither, the card only says where the week stands.
 export function WeekHoursCard({ week, expected, fromJobs, today, onSubmit, onPullBack, busy }: { week: WeekLike; expected: number; fromJobs: boolean; today: string; onSubmit?: (dates: string[]) => void; onPullBack?: () => void; busy?: boolean }) {
   const t = useTheme();
-  const c = weekCard(week, { expected, fromJobs, canSubmit: !!onSubmit }) as CardState;
+  const c = weekCard(week, { expected, fromJobs, canSubmit: !!onSubmit, today }) as CardState;
   const bars = weekBars(week, expected, today) as Bars | null;
   const full = c.pct >= 100;
   return (

@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native';
 import { Redirect, router } from 'expo-router';
 import * as Clipboard from 'expo-clipboard';
 import { can, scopeOf } from '@shared/access.js';
-import { poEmptyText, poJobLine, poListSub, poMeta } from '@shared/field-core.js';
+import { PO_WORDS, poEmptyText, poJobLine, poKind, poListSub, poMeta } from '@shared/field-core.js';
 import { useSession } from '@/lib/session';
 import { useRead } from '@/lib/use-read';
 import { fmtTime } from '@/lib/dates';
@@ -27,7 +27,12 @@ export default function POs() {
     <Screen>
       <Title>POs</Title>
       <Body tone="muted">{poListSub(everyones) as string}</Body>
-      {can(state.me.access, 'purchase_orders', 'edit') && <Button icon="add-circle-outline" onPress={() => router.push('/raise-po')} disabled={!jobs.data || !configured}>Raise a PO</Button>}
+      {can(state.me.access, 'purchase_orders', 'edit') && (
+        <View style={{ gap: 10 }}>
+          <Button icon="add-circle-outline" onPress={() => router.push('/raise-po')} disabled={!jobs.data || !configured}>{PO_WORDS.job.button}</Button>
+          <Button kind="plain" icon="cube-outline" onPress={() => router.push('/raise-po?kind=stock')} disabled={!jobs.data || !configured}>{PO_WORDS.stock.button}</Button>
+        </View>
+      )}
       {pos.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(pos.offlineAt)}.`}</Notice>}
       <Problem>{pos.error || jobs.error}</Problem>
       {!!copied && <Notice tone="ok">{`PO ${copied} copied`}</Notice>}
