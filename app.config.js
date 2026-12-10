@@ -11,7 +11,9 @@ try { info = JSON.parse(fs.readFileSync(path.join(__dirname, 'build-info.json'),
 const build = Number(process.env.BUILD_NUMBER || info.build) || 0;
 const commit = String(process.env.BUILD_COMMIT || info.commit || '').slice(0, 7);
 // This project's id on expo.dev, filled in once by `npx eas-cli init` (see "Trying it on an iPhone" in README.md). Only the iPhone build needs it.
-const EAS_PROJECT_ID = '';
+const EAS_PROJECT_ID = 'd43b80a7-2246-456a-af38-12ed955c55e8';
+// The Expo account (team) that owns it: Expo needs it named when the project belongs to a team and not to the person logged in.
+const EAS_OWNER = 'adsymacks-team';
 
 // Push notifications need Firebase's file, and the file names one app (co.accuratehr.app), so only the production build takes it: the staging app has another package name,
 // and a build whose package the file does not name fails. Kept out of the repo (it is public): the Android build workflow writes it from a secret, and a phone's own copy may
@@ -22,6 +24,7 @@ module.exports = {
   expo: {
     name: staging ? 'AccurateHR (staging)' : 'AccurateHR',
     slug: 'accuratehr',
+    ...(EAS_PROJECT_ID ? { owner: EAS_OWNER } : {}),
     version: require('./package.json').version,
     orientation: 'portrait',
     icon: './assets/images/icon.png',
