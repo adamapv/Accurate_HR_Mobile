@@ -31,9 +31,11 @@ jobs:
           WS=$(ls -d ios/*.xcworkspace | head -1)
           SCHEME=$(basename "$WS" .xcworkspace)
           xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
-            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO | tail -40
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO | tail -40
           APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
           echo "APP=$APP" >> "$GITHUB_ENV"
+          # The app is signed ad hoc (no account): without a signature it has no entitlements and the Keychain, where the session is kept, refuses every write.
+          codesign -d --entitlements :- "$APP" 2>&1 | head -30
           mkdir out
           ditto -c -k --keepParent "$APP" "out/AccurateHR-${{ inputs.server }}-${{ github.run_number }}-simulator.zip"
       - name: Open it in a simulator and take a picture
