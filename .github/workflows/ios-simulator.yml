@@ -1,0 +1,59 @@
+# Builds the iPhone app for the iPhone SIMULATOR, starts it in a simulator on GitHub's Mac, and takes a picture of what opens. No Apple account, no Expo account and no iPhone is needed.
+# It proves the app builds and opens on iOS, and gives a file to run in a browser simulator such as Appetize.io (see "Trying it on an iPhone" in README.md).
+# It cannot be installed on a real iPhone, and it cannot test the camera, Face ID or notifications. Run it from the Actions tab: "iPhone simulator", then "Run workflow".
+name: iPhone simulator
+on:
+  workflow_dispatch:
+    inputs:
+      server:
+        description: Which server the app talks to
+        type: choice
+        options: [production, staging]
+        default: production
+jobs:
+  simulator:
+    runs-on: macos-latest
+    env:
+      APP_ENV: ${{ inputs.server }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      BUILD_COMMIT: ${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run check
+      - run: npx expo prebuild --platform ios
+      - name: Build for the simulator
+        run: |
+          WS=$(ls -d ios/*.xcworkspace | head -1)
+          SCHEME=$(basename "$WS" .xcworkspace)
+          xcodebuild -workspace "$WS" -scheme "$SCHEME" -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build ARCHS=arm64 ONLY_ACTIVE_ARCH=YES CODE_SIGNING_ALLOWED=NO | tail -40
+          APP=$(ls -d build/Build/Products/Release-iphonesimulator/*.app | head -1)
+          echo "APP=$APP" >> "$GITHUB_ENV"
+          mkdir out
+          ditto -c -k --keepParent "$APP" "out/AccurateHR-${{ inputs.server }}-${{ github.run_number }}-simulator.zip"
+      - name: Open it in a simulator and take a picture
+        run: |
+          BID=co.accuratehr.app
+          if [ "${{ inputs.server }}" = staging ]; then BID=co.accuratehr.app.staging; fi
+          UDID=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
+          echo "Simulator: $UDID"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl install "$UDID" "$APP"
+          xcrun simctl launch "$UDID" "$BID"
+          sleep 25
+          xcrun simctl io "$UDID" screenshot out/opened.png
+          # A crash on opening (as build 37 did on Android) shows as no running process: the first column is "-" instead of a number.
+          xcrun simctl spawn "$UDID" launchctl list | grep "$BID" | tee out/running.txt
+          if ! grep -qE '^[0-9]+' out/running.txt; then echo "The app is not running after opening: it closed."; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: AccurateHR-${{ inputs.server }}-${{ github.run_number }}-simulator
+          path: out
+          if-no-files-found: warn
