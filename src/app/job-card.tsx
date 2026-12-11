@@ -6,14 +6,14 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, View } from 'react-native';
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { can } from '@shared/access.js';
-import { activityAsksFirst, activityGroups, cardDefaults, cardDraft, cardProblem, costCentreOptions, dayIsMine, dayOffActivity, dayRowOf, dayOffBanner, dropSplits, findJob, goesToText, hoursToPct, pctToHours, shareName, SPLIT_WORDS, splitIsWhole, splitTotalText, hmMins, insertSplit, jobKeyOf, lastCardFill, lastCardLine, lunchHint, LUNCH_LABEL, NOTES_HINT, OFFLINE_CARD,
+import { activityAsksFirst, activityGroups, cardDefaults, cardDraft, cardProblem, costCentreOptions, dayIsMine, dayLunchAt, dayOffActivity, dayRowOf, dayOffBanner, dropSplits, findJob, goesToText, hoursToPct, pctToHours, shareName, SPLIT_WORDS, splitIsWhole, splitTotalText, hmMins, insertSplit, jobKeyOf, lastCardFill, lastCardLine, lunchHint, LUNCH_LABEL, lunchTooShort, NOTES_HINT, OFFLINE_CARD,
   onlyCostCentre, openCardHint, pastMidnightHint, planJobCard, rememberedCostCentre, runsPastMidnight, setSplitPct, soleScheduledJob, splitEvenly, usedLastHint, useLastLabel } from '@shared/field-core.js';
 import { applyToOpenCard, applyToWeek } from '@shared/offline-queue.js';
 import { useSession } from '@/lib/session';
 import { useRead } from '@/lib/use-read';
 import { useOutbox } from '@/lib/use-outbox';
 import type { Draft } from '@/lib/offline-core';
-import { fmtDate, fmtMins, localNowHM, localToday } from '@/lib/dates';
+import { fmtDate, fmtMins, localNowQuarter, localToday } from '@/lib/dates';
 import { isOnline } from '@/lib/offline';
 import { useCostCentreStars } from '@/lib/use-stars';
 import { useJobStars } from '@/lib/use-job-stars';
@@ -37,6 +37,9 @@ type Week = { period: { period_start: string; period_end: string }; days?: { wor
 type Ref = { company_id: string; job_id: string; work_date?: string };
 type Banner = { strong: string; rest: string; button: string };
 type Activity = { id: string; name: string; needs_approval?: number | boolean; ask_first?: number | boolean; day_off?: string | null; leave_type_id?: string | null };
+
+// planJobCard's fifth argument (where the day's lunch falls) has a default of null in the shared file, which TypeScript reads as the only value it takes.
+const planCard = planJobCard as (on: string, off: string, lunch: boolean, splits: unknown[], lunchAt?: number | null) => ReturnType<typeof planJobCard>;
 
 let nextKey = 0;
 const blank = (over: Partial<Row> = {}): Row => ({ key: ++nextKey, job_id: '', company_id: '', section_id: '', cost_centre_id: '', pct: 100, ...over });
@@ -82,7 +85,7 @@ function Form({ card, open, date, start, preJob, review }: { card: CardRow | nul
   const [form, setForm] = useState({
     work_date: card?.work_date || start?.work_date || date || localToday(),
     clock_on: card?.clock_on || start?.clock_on || d0?.clock_on || '',
-    clock_off: card ? card.clock_off ?? card.prefill_off ?? localNowHM() : start ? '' : d0?.clock_off || '',
+    clock_off: card ? card.clock_off ?? card.prefill_off ?? localNowQuarter() : start ? '' : d0?.clock_off || '',
     lunch: card?.lunch != null ? !!card.lunch : !!d0?.lunch,
     activity_id: card?.activity_id || '', notes: card?.notes || '',
   });
@@ -91,6 +94,7 @@ function Form({ card, open, date, start, preJob, review }: { card: CardRow | nul
   const [rows, setRows] = useState<Row[]>(() => (card?.splits?.length ? card.splits : start?.splits?.length ? start.splits : [{ pct: 100 } as Split])
     .map(s => blank({ ...s, job_id: s.job_id ?? card?.job_id ?? '', company_id: (s.job_id ?? card?.job_id) ? s.company_id || card?.company_id || '' : '' })));
   const week = useRead<Week>(`/timesheets/mine?date=${form.work_date}`);
+  const waiting = useOutbox();
   const [inHours, setInHours] = useState(false);   // the shares are typed as hours, not percent
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -164,7 +168,12 @@ function Form({ card, open, date, start, preJob, review }: { card: CardRow | nul
   const activityOptions: Option<string>[] = (activityGroups(activities, { chosenId: form.activity_id, chosenName: activityName, holiday, rdoDay }) as { key: string; rows: { key: string; title: string }[] }[])
     .flatMap(g => g.rows.map(r => ({ key: `${g.key}:${r.key}`, title: r.title, detail: g.key === 'ask' ? 'Needs approval. Request it as leave.' : undefined, item: r.key })));
 
-  const plan = planJobCard(form.clock_on, form.clock_off, form.lunch, onActivity ? [{ pct: 100 }] : rows);
+  // A card too short for a lunch of its own takes the day's when the day's other time runs back to back with it (shared/field-core.js dayLunchAt), counting what still waits on
+  // the phone; the Worker works it out again on saving.
+  const dayEntries = week.data ? ((applyToWeek(week.data, waiting, planJobCard) as Week).entries || []) : null;
+  const dayLunch = form.lunch && dayEntries && form.clock_on && form.clock_off && hmMins(form.clock_off) > hmMins(form.clock_on)
+    ? dayLunchAt(hmMins(form.clock_on), hmMins(form.clock_off), dayEntries.filter(e => e.work_date === form.work_date && e.card_id !== card?.id).map(e => ({ start: hmMins(e.start_time), end: hmMins(e.end_time) }))) as number | null : null;
+  const plan = planCard(form.clock_on, form.clock_off, form.lunch, onActivity ? [{ pct: 100 }] : rows, dayLunch);
   // The minutes each row really lays out as (what goes to simPRO), not the unrounded share.
   const rowMins = (i: number) => (plan.blocks as { split: number; start: string; end: string }[]).filter(b => b.split === i).reduce((n, b) => n + hmMins(b.end) - hmMins(b.start), 0);
   const dayMins = form.clock_on && form.clock_off && form.clock_off !== form.clock_on ? (hmMins(form.clock_off) - hmMins(form.clock_on) + 1440) % 1440 : 0;   // lunch included
@@ -213,14 +222,14 @@ function Form({ card, open, date, start, preJob, review }: { card: CardRow | nul
       <Card>
         <WhenField label="Date" mode="date" value={form.work_date} maxDate={localToday()} onChange={v => setForm(f => ({ ...f, work_date: v }))} />
         <View style={{ flexDirection: 'row', gap: 10 }}>
-          <View style={{ flex: 1 }}><WhenField label={byHand ? 'Start' : 'Clock on'} mode="time" value={form.clock_on} step={byHand ? 15 : undefined} onChange={v => setForm(f => ({ ...f, clock_on: v }))} /></View>
-          <View style={{ flex: 1 }}><WhenField label={byHand ? 'Finish' : 'Clock off'} mode="time" value={form.clock_off} step={byHand ? 15 : undefined} placeholder={stillOn ? 'Still on' : undefined} onChange={v => setForm(f => ({ ...f, clock_off: v }))} /></View>
+          <View style={{ flex: 1 }}><WhenField label={byHand ? 'Start' : 'Clock on'} mode="time" value={form.clock_on} step={15} onChange={v => setForm(f => ({ ...f, clock_on: v }))} /></View>
+          <View style={{ flex: 1 }}><WhenField label={byHand ? 'Finish' : 'Clock off'} mode="time" value={form.clock_off} step={15} placeholder={stillOn ? 'Still on' : undefined} onChange={v => setForm(f => ({ ...f, clock_off: v }))} /></View>
         </View>
         {stillOn && !form.clock_off && <Body tone="muted">{openCardHint(!!start)}</Body>}
         {runsPastMidnight(form) && <Body tone="muted">{pastMidnightHint(open.night)}</Body>}
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
           <View style={{ flex: 1 }}>
-            <Body strong>{LUNCH_LABEL}</Body>
+            <Body strong tone={lunchTooShort(dayMins) ? 'muted' : undefined}>{LUNCH_LABEL}</Body>
             <Body tone="muted">{lunchHint({ planned: plan.lunch, dayMins, lunch: form.lunch, manual: byHand })}</Body>
           </View>
           <Toggle accessibilityLabel="Lunch" value={form.lunch} onValueChange={v => setForm(f => ({ ...f, lunch: v }))} />

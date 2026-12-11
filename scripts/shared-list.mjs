@@ -17,4 +17,5 @@ export const SHARED = [
   'help.js',          // the help: its topics, who sees which task, what a search keeps
   'task-core.js',     // the driver's tasks: the day (what is next, what is done, what is later), the pick-up and drop-off, what waits for signal
   'booking-core.js',  // bookings' own rules; task-core.js takes its day arithmetic and day words from it (it imports access.js, which is listed above)
+  'uniform-core.js',  // uniforms' own rules: what a person holds, what is outside an item's rules, what taking from the stockroom sends (it imports access.js and field-core.js, listed above)
 ];

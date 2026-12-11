@@ -7,7 +7,10 @@ const check = (cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${msg}`);
 console.log('\n-- a time on the wheels');
 check(HOURS.length === 24 && HOURS[0] === '00' && HOURS[23] === '23' && minuteItems().length === 60 && minuteItems(15).join() === '00,15,30,45' && minuteItems(1).length === 60, 'the hours of a day, and every minute or every quarter hour');
 check(JSON.stringify(timeParts('07:45', undefined, '09:00')) === '{"h":7,"m":45}' && JSON.stringify(timeParts('07:45', 15, '09:00')) === '{"h":7,"m":3}' && JSON.stringify(timeParts('07:53', 15, '09:00')) === '{"h":8,"m":0}'
-  && JSON.stringify(timeParts('', 15, '09:07')) === '{"h":9,"m":0}' && JSON.stringify(timeParts('23:58', 15, '09:00')) === '{"h":0,"m":0}', 'a time opens where it is, snapped to the step; none opens on now; the last minutes of the day roll round to midnight');
+  && JSON.stringify(timeParts('07:07', undefined, '09:00')) === '{"h":7,"m":7}', 'a time opens where it is; with a step it is taken up to the next mark');
+check(JSON.stringify(timeParts('07:03', 15, '09:00')) === '{"h":7,"m":1}' && JSON.stringify(timeParts('07:00', 15, '09:00')) === '{"h":7,"m":0}' && JSON.stringify(timeParts('15:31', 15, '09:00')) === '{"h":15,"m":3}'
+  && JSON.stringify(timeParts('', 15, '09:07')) === '{"h":9,"m":1}', 'a quarter hour is taken up, never down: 07:03 is 07:15 and 07:00 stays; none opens on now, taken up the same way');
+check(JSON.stringify(timeParts('23:58', 15, '09:00')) === '{"h":23,"m":3}' && JSON.stringify(timeParts('23:45', 15, '09:00')) === '{"h":23,"m":3}', 'never past 23:45, so the last minutes of the day do not roll round to midnight');
 check(timeOf(7, 45) === '07:45' && timeOf(7, 3, 15) === '07:45' && timeOf(0, 0, 15) === '00:00' && timeOf(timeParts('16:30', 15, '').h, timeParts('16:30', 15, '').m, 15) === '16:30', 'the wheels read back as the time they show');
 
 console.log('\n-- a date on the wheels');

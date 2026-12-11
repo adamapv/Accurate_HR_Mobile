@@ -1,8 +1,11 @@
 // Today and now by the phone's own clock, as the web Field view reads them, and a date the way the app writes one.
+import { roundUp15 } from '../../shared/field-core.js';
 const pad2 = (n: number) => String(n).padStart(2, '0');
 export const isoLocal = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 export const localToday = () => isoLocal(new Date());
 export const localNowHM = () => { const d = new Date(); return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; };
+// What a clock on or clock off records: the time now, taken up to the next quarter hour (shared/field-core.js roundUp15). localNowHM is for showing the time and measuring from it.
+export const localNowQuarter = () => roundUp15(localNowHM()) as string;
 // 'YYYY-MM-DD' is a calendar day, read as local.
 export function parseDay(iso: string) { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d); }
 export const fmtDate = (iso: string) => parseDay(iso).toLocaleDateString('en-AU', { day: 'numeric', month: 'short', year: 'numeric' });

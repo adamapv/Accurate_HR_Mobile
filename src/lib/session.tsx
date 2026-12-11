@@ -18,7 +18,7 @@ import { registerForPush, unregisterFromPush } from './push';
 // What GET /me and a sign-in answer with (AccurateHR's scripts/test-mobile-contract.mjs lists the fields the app may rely on).
 export type Grant = { scope: string; edit: boolean; approve: boolean };
 export type Me = {
-  employee: { id: string; name: string; email: string; role: string; position: string | null; must_change_pin: number; time_source: string; employment_type?: string | null; email_notifications?: number | null; day_note_hour?: number | null; day_note_email?: number | null;
+  employee: { id: string; name: string; email: string; role: string; position: string | null; must_change_pin: number; time_source: string; employment_type?: string | null; email_notifications?: number | null; day_note_hour?: number | null; day_note_email?: number | null; eve_note_hour?: number | null; eve_note_email?: number | null;
     phone?: string | null; department?: string | null; start_date?: string | null; expected_weekly_hours?: number | null };
   // The person's own profile (their details and emergency contact) and who they report to; either can be null.
   profile?: Record<string, string | null> | null;
@@ -27,6 +27,7 @@ export type Me = {
   access_level: string | null;
   card_reader_configured?: boolean;   // whether the company has reading a card's photo switched on
   email_configured?: boolean;   // whether the company's email is set up, so notification emails can be offered
+  documents_shared?: boolean;   // whether a folder of the company's Dropbox is shared with this person: Home offers Job docs only then (shared/field-core.js showJobDocs)
   // `whs` is the company's own regulator and support line (the Worker works it out from the company's state and details); the app never names one itself.
   company: { company_name: string; timezone: string | null; zone: string; timesheet_auto_approve: number | null; whs: { regulator: string; phone: string | null; tel: string | null; written: string; eap: string | null; set: boolean } };
 };

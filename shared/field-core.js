@@ -17,8 +17,11 @@ const plural = (n, one, many = one + 's') => `${n} ${n === 1 ? one : many}`;
 export const LUNCH_AFTER = 210, LUNCH_MINS = 30;
 // A card over this long with no lunch is probably missing one (the server's no_lunch flag says the same).
 export const NO_LUNCH_MINS = 360;
-// The nearest 15-minute mark: a clocked time (07:03) as by-hand time, which goes in quarter hours.
-export const snap15 = hm => minsHM(Math.min(23 * 60 + 45, Math.round(hmMins(hm) / 15) * 15));
+// Time worked goes in quarter hours, and a time is taken UP to the next 15-minute mark (Adam, 7 Dec 2026): 07:03 is 07:15, 15:31 is 15:45, 07:15 stays. Never past
+// 23:45, because a finish of 00:00 is only taken for a night shift. Anything that is not an 'HH:MM' time comes back as it was. The Worker applies the same rule
+// (jobCardInput, timeEntryInput), so a copy of the phone app from before it still saves quarter hours.
+export const roundUp15 = hm => /^\d{1,2}:\d{2}$/.test(String(hm)) ? minsHM(Math.min(23 * 60 + 45, Math.ceil(hmMins(hm) / 15) * 15)) : hm;
+export const snap15 = roundUp15;
 // What a new by-hand card opens with: the last day's start, finish and lunch (GET /job-cards/open,
 // last_card), else 7 to 3:30 with lunch. → { clock_on, clock_off, lunch, from: the day it came from | null }
 export function cardDefaults(last) {
@@ -31,12 +34,14 @@ export function cardDefaults(last) {
 }
 // A card that finishes before it starts runs past midnight (a night shift: the server only takes one for a profile with a Night shift rule). Its blocks are cut at
 // midnight, like the server's: `day` is 0 for the card's own date (the last ends at 24:00) or 1 for the next (the first starts at 00:00).
-export function planJobCard(on, off, lunch, splits) {
+// `lunchAt` (minutes from midnight) is where the day's lunch falls on a card too short for one of its own (dayLunchAt): given, the half hour comes off there.
+export function planJobCard(on, off, lunch, splits, lunchAt = null) {
   const a = hmMins(on), b0 = hmMins(off);
   if (!on || !off || b0 === a) return { worked: 0, blocks: [] };
   const b = b0 < a ? b0 + 1440 : b0;
-  const useLunch = lunch && b - a > LUNCH_AFTER + LUNCH_MINS;
-  const lunchStart = a + LUNCH_AFTER, lunchEnd = lunchStart + LUNCH_MINS;
+  const dayLunch = !!lunch && lunchAt != null && b0 > a && lunchAt >= a && lunchAt + LUNCH_MINS <= b;
+  const useLunch = (lunch && b - a > LUNCH_AFTER + LUNCH_MINS) || dayLunch;
+  const lunchStart = dayLunch && !(b - a > LUNCH_AFTER + LUNCH_MINS) ? lunchAt : a + LUNCH_AFTER, lunchEnd = lunchStart + LUNCH_MINS;
   const worked = b - a - (useLunch ? LUNCH_MINS : 0);
   const blocks = [];
   let cursor = a, given = 0;
@@ -53,6 +58,20 @@ export function planJobCard(on, off, lunch, splits) {
     }
   });
   return { worked, blocks, lunch: useLunch ? `${minsHM(lunchStart % 1440)}–${minsHM(lunchEnd % 1440)}` : null };
+}
+// The day's lunch on a card too short for its own (1 Dec 2026). A day entered as several cards one after another is one day: a card of 4 hours or less that is ticked
+// for lunch takes the half hour when it and the person's other time that day (`others`: [{ start, end }] in minutes, without this card) run back to back for more
+// than 4 hours. A gap of half an hour or more anywhere in the day is a break already taken (another card's own lunch is one), so nothing more comes off. The lunch
+// goes 3.5 hours after the day's first start, moved to fit inside this card. `on` and `off` are this card's minutes on its own date (never past midnight).
+// → the minute the lunch starts, or null when this card takes none.
+export function dayLunchAt(on, off, others) {
+  if (!(off > on) || off - on > LUNCH_AFTER + LUNCH_MINS || off - on <= LUNCH_MINS) return null;
+  const all = [...(others || []).filter(o => o.end > o.start), { start: on, end: off }].sort((x, y) => x.start - y.start);
+  if (all.length < 2) return null;
+  let end = all[0].end;
+  for (const p of all.slice(1)) { if (p.start - end >= LUNCH_MINS) return null; end = Math.max(end, p.end); }
+  if (end - all[0].start <= LUNCH_AFTER + LUNCH_MINS) return null;
+  return Math.min(Math.max(all[0].start + LUNCH_AFTER, on), off - LUNCH_MINS);
 }
 // Is this card (or the times in a form) a shift that runs past midnight?
 export const runsPastMidnight = c => !!c?.clock_on && !!c?.clock_off && hmMins(c.clock_off) < hmMins(c.clock_on);
@@ -475,6 +494,8 @@ export const LEAVE_SENT = 'Request sent for approval';
 export const leavePreviewAsk = form => !form.leave_type_id || !form.start_date || !form.end_date || form.end_date < form.start_date ? null
   : { leave_type_id: form.leave_type_id, start: form.start_date, end: form.end_date, hours: form.hours_requested };
 // The server's answer as the notes shown under the form: each { tone, lines }. `asked` is what is in the Hours box. It never stops a request being sent: a manager decides.
+// Leave across a calendar year with no public holiday on the company's list counts every weekday of it, so the screens say which year, in the same words everywhere.
+export const holidaysMissingText = years => !years?.length ? '' : `No public holidays are set for ${years.join(' or ')}, so every weekday in ${years.length === 1 ? 'that year' : 'those years'} is counted as a day of leave. Add them in Settings → Public holidays.`;
 export function leavePreviewNotes(p, asked, { fmtDate, fmtHours }) {
   if (!p?.valid) return [];
   const short = p.balance_after != null && p.balance_after < 0;
@@ -483,6 +504,7 @@ export function leavePreviewNotes(p, asked, { fmtDate, fmtHours }) {
     p.balance != null && `${p.type?.name || 'Balance'}: ${fmtHours(p.balance)} now, ${p.balance_at_start != null ? `about ${fmtHours(p.balance_at_start)} by the day it starts, ` : ''}${fmtHours(p.balance_after)} after this${p.waiting_hours > 0 ? ` and the ${fmtHours(p.waiting_hours)} already waiting` : ''}.`,
     short && 'That is more than the balance. It can still be sent: a manager decides.',
     !p.hours_kept && asked !== '' && asked != null && `${fmtHours(Number(asked))} is more than those days hold, so the working days are used.`].filter(Boolean) }];
+  if (p.holidays_missing?.length) out.push({ tone: 'warn', lines: [holidaysMissingText(p.holidays_missing)] });
   if (p.overlaps?.length) out.push({ tone: 'warn', lines: [`You already have ${plural(p.overlaps.length, 'request')} on these days: ${p.overlaps.map(o => `${range(day10(o.start_date), day10(o.end_date), fmtDate)} (${o.status})`).join(', ')}.`] });
   if (p.others_off?.length) out.push({ tone: 'info', lines: [`Also off then: ${p.others_off.map(o => `${o.employee_name} ${range(day10(o.start_date), day10(o.end_date), fmtDate)}${o.masked ? '' : ` (${o.type_name})`}`).join(', ')}.`] });
   return out;
@@ -750,7 +772,8 @@ export const homeScreenSteps = forNotifications => forNotifications
   : HOME_SCREEN_STEPS;
 // The morning note: a short note of the person's day, at an hour they choose.
 export const DAY_NOTE_HOURS = [5, 6, 7, 8, 9];
-export const hourLabel = h => `${h} am`;
+// The Worker's hours are on the 24 hour clock: 6 reads "6 am" and 19 reads "7 pm".
+export const hourLabel = h => h === 0 ? '12 am' : h < 12 ? `${h} am` : h === 12 ? '12 pm' : `${h - 12} pm`;
 export const dayNoteRow = e => e.day_note_hour != null ? { label: `My morning note: ${hourLabel(e.day_note_hour)}`, sub: 'Your day, each morning' } : { label: 'My morning note', sub: 'Get your day each morning' };
 export const dayNoteStart = e => ({ on: e.day_note_hour != null, hour: e.day_note_hour ?? 6, email: !!e.day_note_email });
 export const DAY_NOTE_ABOUT = 'A short note of what is on for you each morning: the jobs you are on and who is with you, events, who is away, milestones and what is due, then tomorrow in a line. It says only what the calendar shows you, and a morning with nothing on sends nothing.';
@@ -760,6 +783,21 @@ export const DAY_NOTE_WHERE = 'It goes to the bell menu and, on a phone that has
 export const dayNoteEmailLabel = (canEmail, email) => canEmail ? `Also email it to ${email}` : 'Also email it (email is not set up, or there is no address on your record)';
 export const dayNoteDraft = ({ on, hour, email }, canEmail) => ({ day_note_hour: on ? Number(hour) : null, day_note_email: !!(on && canEmail && email) });
 export const dayNoteSaid = ({ on, hour }) => on ? `Your day will arrive at ${hourLabel(hour)}` : 'Morning note off';
+// The evening note: tomorrow's day, at an hour they choose. Each note has its own switch, hour and email choice; the row, the pop-up (My daily notes) and what is said once it is
+// saved read both. The morning-only helpers above stay as they were, for an older copy of the phone app.
+export const EVE_NOTE_HOURS = [16, 17, 18, 19, 20];
+export const NOTES_TITLE = 'My daily notes';
+export const NOTES_SUB = 'Your day each morning, tomorrow each evening';
+export const notesRow = e => { const hours = [e.day_note_hour, e.eve_note_hour].filter(x => x != null).map(x => hourLabel(x)); return { label: hours.length ? `${NOTES_TITLE}: ${hours.join(' and ')}` : NOTES_TITLE, sub: NOTES_SUB }; };
+export const notesStart = e => ({ morning: dayNoteStart(e), evening: { on: e.eve_note_hour != null, hour: e.eve_note_hour ?? 19, email: !!e.eve_note_email } });
+export const EVE_NOTE_ABOUT = 'A short note each evening of what is on for you tomorrow: the jobs you are on and who is with you, events, who is away, milestones and what is due, then the day after in a line. It says only what the calendar shows you (a job appears once its day is published to you), and an evening with nothing on tomorrow sends nothing.';
+export const EVE_NOTE_SWITCH = 'Send me tomorrow each evening';
+export const eveNoteDraft = ({ on, hour, email }, canEmail) => ({ eve_note_hour: on ? Number(hour) : null, eve_note_email: !!(on && canEmail && email) });
+export const notesDraft = ({ morning, evening }, canEmail) => ({ ...dayNoteDraft(morning, canEmail), ...eveNoteDraft(evening, canEmail) });
+export const notesSaid = ({ morning, evening }) => morning.on && evening.on ? `Your day will arrive at ${hourLabel(morning.hour)} and tomorrow at ${hourLabel(evening.hour)}`
+  : morning.on ? dayNoteSaid(morning) : evening.on ? `Tomorrow will arrive at ${hourLabel(evening.hour)}` : 'Daily notes off';
+// Ticking "Also email it" does nothing while the person's own email notifications switch is off (the Worker skips them), so the pop-up says so rather than leave them waiting.
+export const NOTE_EMAIL_OFF = 'Your email notifications are switched off, so nothing will be emailed until you turn them on (Turn on email notifications, under your name, or under More on a phone).';
 // Changing a PIN: an admin's or owner's has to be longer (they reach everyone's pay and bank details). The Worker also turns away easy ones.
 export const pinStrict = role => ['admin', 'owner'].includes(role);
 export const pinLabel = strict => `New PIN (${strict ? '6–8' : '4–8'} digits)`;
@@ -1216,6 +1254,10 @@ export const PIN_CHANGE_NOTE = 'Changing your PIN signs out any other device.';
 // Folders the company shares with its people (kept in its own Dropbox), browsed a folder at a time. `shared` is GET dropbox/shared ({ connected, folders });
 // `listing` is GET dropbox/list?folder=&path= ({ folder, path, entries: [{ type: 'folder' | 'file', name, size, modified }] }).
 export const SHARED_DOCS = 'Documents';
+// Home's shortcut to them, beside Request a truck. It is offered only when a folder is shared with this person (`documents_shared` of GET me), so a
+// company that shares nothing with its people in the field has no button that leads nowhere.
+export const JOB_DOCS = { button: 'Job docs' };
+export const showJobDocs = me => !!me?.documents_shared;
 // Nothing shared yet. An admin is told where to set it up: { before, link, after } around the words that lead there; anyone else gets { text }.
 export const sharedEmpty = isAdmin => isAdmin ? { before: 'No folders are shared yet. Connect Dropbox and choose folders in ', link: 'Settings → Dropbox', after: '.' } : { text: 'No documents have been shared with you yet.' };
 // The folders are listed but can't be opened while the connection is down.
@@ -1406,6 +1448,26 @@ export const jobStarPut = (rows, row, on) => on ? [...(rows || []).filter(r => !
 export const jobStarDraft = (row, on) => ({ ...row, favourite: on });
 export const jobStarFailed = (on, why) => `Couldn’t ${on ? 'star' : 'take the star off'} that job — ${why}`;
 // The one job published for the person on a day, when there is exactly one: a card with no job yet opens on it.
+// Add time for someone from the Timesheet hub's Not submitted list: what the person was published on that day (`published`: [{ kind: 'job' | 'activity' | 'lane',
+// company_id, job_id, name }], in the board's order) as what the form can open on. An open job the list has, or an activity that can be logged as time that day, is a
+// choice; anything else (a custom lane, leave that needs approval, a closed job) is only named. The form opens on the first choice and offers the rest.
+// → { choices: [{ key, label, kind: 'activity', activity_id } | { key, label, kind: 'job', job }], skipped: [name] }
+export function publishedChoices(published, { activities, jobs, rdoDay, holiday } = {}) {
+  const choices = [], skipped = [];
+  for (const p of published || []) {
+    let c = null;
+    if (p.kind === 'job') {
+      const job = findJob(jobs || [], p.company_id, p.job_id);
+      if (job && !job.closed) c = { key: `job:${job.company_id}:${job.id}`, label: p.name, kind: 'job', job };
+    } else if (p.kind === 'activity') {
+      const a = (activities || []).find(x => String(x.id) === String(p.job_id).slice(4));
+      if (a && !activityAsksFirst(a, rdoDay) && activityOfferable(a, { holiday })) c = { key: `activity:${a.id}`, label: a.name, kind: 'activity', activity_id: a.id };
+    }
+    if (!c) { if (p.name && !skipped.includes(p.name)) skipped.push(p.name); }
+    else if (!choices.some(x => x.key === c.key)) choices.push(c);
+  }
+  return { choices, skipped };
+}
 export function soleScheduledJob(schedule, date, jobs) {
   const todays = (schedule || []).filter(r => r.work_date === date && r.job_id);
   return todays.length === 1 ? findJob(jobs || [], todays[0].company_id, todays[0].job_id) || null : null;
@@ -1453,7 +1515,7 @@ export const dayOffActivity = (activities, kind) => (activities || []).find(a =>
 export const openCardHint = clockingOn => clockingOn ? 'Leave clock off empty to clock on now — you clock off when you finish.' : 'Still on the clock — leave clock off empty until you finish.';
 export const pastMidnightHint = night => night ? 'Finishes the next day: a night shift. Its time after midnight goes on the next date.' : 'A shift can’t run past midnight.';
 export const LUNCH_LABEL = '30 min lunch (unpaid)';
-export const lunchHint = ({ planned, dayMins, lunch, manual }) => planned ? planned : dayMins && lunch ? 'only fits a day over 4 hours' : manual ? '3.5 hours after start' : '3.5 hours after clock on';
+export const lunchHint = ({ planned, dayMins, lunch, manual }) => planned ? planned : dayMins && lunch ? 'comes off once the day’s cards run over 4 hours' : manual ? '3.5 hours after start' : '3.5 hours after clock on';
 export const lunchTooShort = dayMins => !!dayMins && dayMins <= LUNCH_AFTER + LUNCH_MINS;
 export const NOTES_HINT = 'Shows on the schedule in simPRO';
 export const OFFLINE_CARD = { noSignal: 'No signal — this is saved on your phone and sent when you’re back in range.', waiting: 'This card is still waiting to be sent from your phone; the change goes with it.' };
@@ -1685,8 +1747,14 @@ export function leaveBalanceFigures(r) {
     note: (fmtHours, fmtDate) => !has ? (now == null ? '' : `${fmtHours(now)} now`)
       : `${now != null ? `${fmtHours(now)} now. ` : ''}About ${fmtHours(accrual)} more is expected by ${fmtDate ? fmtDate(day10(r.start_date)) : day10(r.start_date)}${r.accrual_from ? `, counted from ${fmtDate ? fmtDate(r.accrual_from) : r.accrual_from}` : ''}. An estimate: payroll has the exact figure.` };
 }
-// What the approver chose for the hours a request's balance was not expected to cover, in words, or '' when nothing was chosen.
-export function leaveShortChoiceText(r) {
+// What the approver chose for the hours a request's balance was not expected to cover, in words: how much stays as the leave asked for and where the rest went
+// ("3.8h Annual Leave, 26.6h as RDO"), or '' when nothing was chosen. From a server that sends no split, or with no way to write hours, the choice alone.
+export function leaveShortChoiceText(r, fmtHours) {
+  const sp = r?.short_split;
+  // The split as the server lists it: what other leave gave (parts) and what is unpaid, "(expected)" while the request still waits and the rule has only been worked out.
+  if (sp?.choice && fmtHours && Array.isArray(sp.parts)) return [`${fmtHours(sp.covered_hours)} ${r.type_name || 'as asked'}`, ...sp.parts.map(p => `${fmtHours(p.hours)} as ${p.name || 'other leave'}`),
+    sp.unpaid_hours > 0 && `${fmtHours(sp.unpaid_hours)} ${sp.unpaid_name ? `as ${sp.unpaid_name}` : 'unpaid'}`].filter(Boolean).join(', ') + (sp.expected ? ' (expected)' : '');
+  if (sp?.choice && fmtHours) return `${fmtHours(sp.covered_hours)} ${r.type_name || 'as asked'}, ${fmtHours(sp.short_hours)} ${sp.choice === 'unpaid' ? 'unpaid' : `as ${sp.leave_type_name || 'other leave'}`}`;
   let c = r?.short_choice;
   if (typeof c === 'string') { try { c = JSON.parse(c); } catch { c = null; } }
   return !c?.choice ? '' : c.choice === 'unpaid' ? 'Hours not covered: unpaid' : 'Hours not covered: taken as other leave';
@@ -1695,18 +1763,30 @@ export function leaveShortChoiceText(r) {
 // all of it as the leave asked for, the rest as another paid leave type, or the rest unpaid. `rows` are the requests being approved (as the approver's list gives them) and `types`
 // the company's leave types (GET /leave-types → rows). null when nothing goes short, so nothing needs asking. Else the question: { title, label, body, options: [[key, words]] }
 // where a key is 'keep', 'leave:<type id>' or 'unpaid'. The same question is asked on a computer and on a phone.
-export function leaveShortAsk(rows, types, fmtHours) {
-  const short = (rows || []).map(r => ({ r, f: leaveBalanceFigures(r) })).filter(x => x.f.estimated && x.f.after < 0)
+// `more` (optional) puts the person's other balances in front of the approver: { fmtDate, options: Map(request id → the options of GET /leave-requests/:id/short-options) }. With
+// it the question lists, for each request that goes short, each other paid leave type with what they are expected to have on the day the leave starts and what taking the hours
+// not covered from it would leave; without it the question is as it was.
+export const leaveShortOptionText = (o, fmtHours) => o.balance_at_start == null ? `${o.name}: no balance on record`
+  : `${o.name}: about ${fmtHours(o.balance_at_start)} on the day, ${fmtHours(o.balance_after)} after${o.enough ? '' : ' (not enough)'}`;
+export function leaveShortAsk(rows, types, fmtHours, more) {
+  const theirs = x => more?.options?.get(x.r.id) || null, day = r => more?.fmtDate ? more.fmtDate(day10(r.start_date)) : day10(r.start_date);
+  const lines = x => (theirs(x) || []).map(o => leaveShortOptionText(o, fmtHours));
+  // A request whose leave type never goes below nothing (short_rule) is split by that rule, so there is nothing to ask about it.
+  const short = (rows || []).map(r => ({ r, f: leaveBalanceFigures(r) })).filter(x => !x.r.short_rule && x.f.estimated && x.f.after < 0)
     .map(x => ({ ...x, hours: Math.min(Number(x.r.hours_requested) || 0, -x.f.after) }));
   if (!short.length) return null;
   const one = short.length === 1 && rows.length === 1 ? short[0] : null;
   const typeIds = new Set(short.map(x => x.r.leave_type_id));
   const others = (types || []).filter(t => t.paid && !(typeIds.size === 1 && typeIds.has(t.id)));
   return one ? { title: `${one.r.employee_name} is short ${fmtHours(one.hours)} of ${one.r.type_name}`, label: 'The hours not covered', confirmLabel: 'Approve',
-    body: `This leave is ${fmtHours(Number(one.r.hours_requested))}. They are expected to have ${fmtHours(one.f.at_start)} on the day it starts, so ${fmtHours(one.hours)} is not covered. Choose what happens to those hours. It can still be changed in the pay cycle.`,
-    options: [['keep', `Approve all of it as ${one.r.type_name} (the balance goes below nothing)`], ...others.map(t => [`leave:${t.id}`, `Take the ${fmtHours(one.hours)} as ${t.name}`]), ['unpaid', `Leave the ${fmtHours(one.hours)} unpaid`]] }
+    body: `This leave is ${fmtHours(Number(one.r.hours_requested))}. They are expected to have ${fmtHours(one.f.at_start)} on the day it starts, so ${fmtHours(one.hours)} is not covered.`
+      + (theirs(one) ? `\n\nTheir other leave on ${day(one.r)}, and what taking the ${fmtHours(one.hours)} from it would leave:\n${lines(one).join('\n') || 'No other paid leave types.'}\n\n` : ' ')
+      + 'Choose what happens to those hours. It can still be changed in the pay cycle.',
+    options: [['keep', `Approve all of it as ${one.r.type_name} (the balance goes below nothing)`],
+      ...others.map(t => { const o = (theirs(one) || []).find(v => v.leave_type_id === t.id); return [`leave:${t.id}`, `Take the ${fmtHours(one.hours)} as ${t.name}${!o ? '' : o.balance_at_start == null ? ' (no balance on record)' : ` (${fmtHours(o.balance_at_start)} on the day${o.enough ? '' : ', not enough'})`}`]; }),
+      ['unpaid', `Leave the ${fmtHours(one.hours)} unpaid`]] }
     : { title: `${plural(short.length, 'request')} of the ${rows.length} ${short.length === 1 ? 'goes' : 'go'} below nothing`, label: 'The hours not covered, for each of them', confirmLabel: 'Approve',
-      body: `${short.map(x => `${x.r.employee_name}: ${fmtHours(x.hours)} of ${x.r.type_name} not covered`).join('\n')}\n\nChoose what happens to those hours. One answer covers each of them, and it can still be changed in the pay cycle.`,
+      body: `${short.map(x => `${x.r.employee_name}: ${fmtHours(x.hours)} of ${x.r.type_name} not covered${theirs(x) ? ` (starts ${day(x.r)})\n${lines(x).map(l => `    ${l}`).join('\n')}` : ''}`).join(more?.options ? '\n\n' : '\n')}\n\n${more?.options ? 'Under each name is their other leave on the day theirs starts, and what taking the hours not covered from it would leave. ' : ''}Choose what happens to those hours. One answer covers each of them, and it can still be changed in the pay cycle.`,
       options: [['keep', 'Approve all of it as the leave asked for (the balances go below nothing)'], ...others.map(t => [`leave:${t.id}`, `Take the hours not covered as ${t.name}`]), ['unpaid', 'Leave the hours not covered unpaid']] };
 }
 // What to send with each approval once the approver has answered: Map(request id → the extra body fields). Only a request that goes short carries a choice, and one already of the
@@ -1716,7 +1796,7 @@ export function leaveShortSend(rows, pick) {
   if (!pick || pick === 'keep') return out;
   for (const r of rows || []) {
     const f = leaveBalanceFigures(r);
-    if (!(f.estimated && f.after < 0)) continue;
+    if (r.short_rule || !(f.estimated && f.after < 0)) continue;
     if (pick === 'unpaid') out.set(r.id, { short_choice: { choice: 'unpaid' } });
     else if (String(pick).slice(6) !== r.leave_type_id) out.set(r.id, { short_choice: { choice: 'leave', leave_type_id: String(pick).slice(6) } });
   }

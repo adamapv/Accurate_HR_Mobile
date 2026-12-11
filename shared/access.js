@@ -49,6 +49,8 @@ const COPY_JOBS = { key: 'approve', label: 'Can copy quotes and jobs' };   // th
 const BOOK_OTHERS = { key: 'edit', label: 'Can book others' };   // the same tick, worded for bookings
 const PLAN_TASKS = { key: 'edit', label: 'Can plan tasks' };   // the same tick, worded for tasks: making them and putting them on a driver's day
 const ENTER_TIME = { key: 'edit', label: 'Can add and change' };   // the same tick, worded for entering time on someone else's day
+const RUN_STORES = { key: 'edit', label: 'Can change stock' };   // the same tick, worded for uniforms: the catalogue, receiving, issuing, taking back and writing off
+const DECIDE_UNIFORM = { key: 'approve', label: 'Can decide exceptions' };   // the second tick, worded for uniforms: a request outside an item's rules, for the people in reach
 
 // group is the tab each area belongs to in the app. `scopeLabels` words a company-wide area's choices.
 export const AREAS = [
@@ -65,7 +67,7 @@ export const AREAS = [
   // Timesheets (live 23 Nov 2026): whose submitted days a level sees (the Timesheet hub needs Their team or Everyone), and Can approve, which decides them. Their team is
   // the people they manage and, for people grouped by jobs, the ones who worked on a job they lead. A person's own time (My timesheet, the job card) is always theirs.
   { key: 'timesheets', label: 'Timesheets', group: 'Team', scopes: FULL, actions: [APPROVE], live: true,
-    blurb: 'Other people’s days of time: seeing the days they have submitted (Their team or Everyone), and approving them. Their own time is always theirs to log and send.' },
+    blurb: 'Other people’s days of time: seeing the days they have submitted and the ones they have not, reminding them of those (Their team or Everyone), and approving them. Their own time is always theirs to log and send.' },
   // Entering time on someone else's day (a day they missed, a card that is wrong), from the Details of their row in a pay cycle. The scope is whose days: Their team
   // or Everyone; Can add and change is the right itself. The card is the person's own (they are told, and it says who entered it); the day is submitted for them and,
   // by someone who can approve it, approved in the same step. Live from the start, so a level decides it. Admins and owners start with it; nobody else does.
@@ -134,6 +136,12 @@ export const AREAS = [
   // Managers, admins and owners already see all of it on the board, so they start with it; staff and mechanics start without it until a level is set.
   { key: 'schedule_day', label: 'Whole-day schedule', group: 'Operations', scopes: COMPANY, actions: [], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'Seeing where everyone is working on a day, read only: each published job and who and what is on it. Leave and days off are never shown. It is separate from Schedule, which is planning the board and seeing your own days.' },
+  // The Plant schedule (9 Dec 2026): where every machine is, a column a site, with the yard beside them. A machine is put on a site from a day and stays there until it is moved, so a
+  // job nobody is working on holds its plant without being a row on the schedule board. A company-wide yes or no: Yes is opening the screen, Can change is moving plant, saying what
+  // attachments are with it and choosing which plant is scheduled. Separate from Schedule (who works where), so the person who looks after plant need not plan people. A new area, so
+  // it ships switched off (heldBack): only the Owner level has it until a level is given it.
+  { key: 'plant_schedule', label: 'Plant schedule', group: 'Operations', scopes: COMPANY, actions: [EDIT], live: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'Where every machine is: a column for each site holding plant, and the yard. Yes is seeing it; Can change is moving plant between sites and the yard, saying what attachments are with a machine and choosing which plant is scheduled. It is separate from Schedule, which is who works where.' },
   // Bookings (20 Nov 2026): one person booked for a start time and a duration, several a day (a surveyor's calendar), optionally linked to a job. Their own is
   // the bookings made for them or by them; Everyone is every booking and every bookable person's calendar. Can book others is making, changing and cancelling
   // bookings. Live from the start, so a level decides it. Managers, admins and owners start with everything; staff and mechanics start without it.
@@ -167,6 +175,14 @@ export const AREAS = [
   // and plant included; with Can change it is the office's part: adding, changing, issuing, transferring and taking back. Plant is also the workshop's.
   { key: 'assets', label: 'Assets', group: 'Operations', scopes: FULL, actions: [EDIT], live: true,
     blurb: 'Tools and equipment issued to people: whose they see (Their team or Everyone, which is the whole register). Everyone with Can change adds, changes, issues and transfers them. Also the ute checks on the utes in reach (Can change: choosing a ute’s checklist and checking any ute in reach).' },
+  // Uniforms (2 Dec 2026): a company's own stockroom of uniform and the record of who was given what. Their own is a person's own holdings and confirming what they were issued; Their team
+  // is their team's holdings; Everyone is the whole stockroom (the catalogue, stock on hand, every person's holdings). Can change stock, with Everyone, is the storeperson's: the
+  // catalogue, receiving stock, issuing to a person, taking it back and writing it off. Live from the start, so a level decides it. Employees start with Their own, managers with Their
+  // team, admins and owners with everything; the storeperson is a level given to an employee type (there is no storeperson role). Requests (5 Dec 2026): a person asks for uniform with
+  // their own level (Their own); the storeperson approves one that is inside the item's rules, the orders and the To order list are theirs too; Can decide exceptions is a request
+  // outside the rules, for the people in reach (a manager's team, or everyone), and shows in the Approval hub. Nobody decides their own, except the owner.
+  { key: 'uniforms', label: 'Uniforms', group: 'Operations', scopes: FULL, actions: [RUN_STORES, DECIDE_UNIFORM], live: true,
+    blurb: 'The uniform stockroom and who holds what. Their own is what they have been given, asking for more and confirming they got it; Their team is their team’s; Everyone is all the stock and everyone’s holdings. Can change stock, with Everyone, is the storeperson’s: the catalogue, approving requests, receiving, ordering, issuing, taking back and writing off. Can decide exceptions is a request outside an item’s rules, for the people in reach.' },
   // Workshop and plant (live 23 Nov 2026): Yes sees the workshop (plant, the maintenance matrix, work orders, defects, parts, the plant reports and every ute's checks);
   // Can change does its work. Mechanics and admins as standard; a manager has neither.
   { key: 'workshop', label: 'Workshop and plant', group: 'Operations', scopes: COMPANY, actions: [EDIT], live: true,
@@ -196,6 +212,12 @@ export const AREAS = [
     scopeLabels: { all: 'Yes' }, blurb: 'Deleting contracts, people, documents, leave, expense claims, timesheets, licences and tickets and the like that were made by mistake or to test. It always asks first, and never deletes anything signed or sent to simPRO or Xero (that is only archived). Every delete is logged.' },
   { key: 'integrations', label: 'Integrations and logs', group: 'Integrations', scopes: COMPANY, actions: [EDIT], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'simPRO, Xero, Dropbox, email and AccurateJobs connections, and their logs.' },
+  // The Claude connector (10 Dec 2026): a person's own link that lets their Claude read the company's data as them, read only, so a chat or an artifact can show it
+  // live. Yes is having a link of their own (making and removing it); Can manage is seeing and removing everyone's. What a link reads is decided by the rest of the
+  // person's level, never by this area, and pay, bank and contact details never go through it. It sends company data outside the app, so it is not `free`. A new
+  // area, so it ships switched off (heldBack): only the Owner level has it until a level is given it.
+  { key: 'claude_connector', label: 'Claude connector', group: 'Integrations', scopes: COMPANY, actions: [{ key: 'edit', label: 'Can manage' }], live: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'Connecting their own Claude to AccurateHR so it can read what they can see here, read only, in a chat or a live dashboard. Yes is making and removing their own link; Can manage is seeing and removing everyone’s. Pay, bank and contact details never go through it.' },
   // Support requests (ACC-318): asking AccurateHR's own support team for help from inside the app. The scope is whose requests a person sees (their
   // own, or the whole company's); Can ask for help is raising one and replying; Can allow account access is agreeing, on a request, that AccurateHR
   // support may look at the company's account for a few days (it is the company's data, so it is an admin's call, not whoever raised the request).
@@ -229,6 +251,11 @@ const G = (scope, ...ticks) => ({ scope, edit: ticks.includes('edit'), approve: 
 const NONE = G('none');
 const FULL_ACCESS = G('all', 'edit', 'approve');
 function rolesGrant(user, manager, admin, mechanic = user) { return { user, mechanic, manager, admin, owner: admin }; }
+// A new area ships switched off (Adam, 8 Dec 2026): everything that goes to production starts with no access for every level a company can change, and the
+// owner turns it on in Settings → Access levels as it is needed and approved to be live. Only the built-in Owner level holds it: that level cannot be edited, and
+// nobody can hand out more than they hold, so the owner has to. Write a new area's DEFAULTS entry as heldBack(what the Owner holds), never with rolesGrant(...).
+// scripts/test-access.mjs fails a new area written any other way; an area joins its RELEASED_AREAS only when Adam says it is on for everyone by default.
+export const heldBack = owner => ({ user: NONE, mechanic: NONE, manager: NONE, admin: NONE, owner });
 const DEFAULTS = {
   people: rolesGrant(G('own'), G('team'), G('all', 'edit')),
   my_details: rolesGrant(G('own', 'edit'), G('own', 'edit'), G('own', 'edit')),
@@ -260,6 +287,8 @@ const DEFAULTS = {
   schedule: rolesGrant(G('own'), G('all', 'edit'), G('all', 'edit')),
   // A new capability: managers, admins and owners already see every published day on the board, so they start with it; staff and mechanics start without it.
   schedule_day: rolesGrant(NONE, G('all'), G('all')),
+  // New (9 Dec 2026), so it ships switched off: the Owner level sees it and can change it, and turns it on for the levels that plan plant.
+  plant_schedule: heldBack(G('all', 'edit')),
   // New capabilities (20 Nov 2026): from Manager up, everyone's bookings and booking others; nobody takes bookings until a level says so.
   bookings: rolesGrant(NONE, G('all', 'edit'), G('all', 'edit')),
   takes_bookings: rolesGrant(NONE, NONE, NONE),
@@ -271,6 +300,9 @@ const DEFAULTS = {
   jobs: rolesGrant(NONE, G('all', 'approve'), G('all', 'edit', 'approve')),
   purchase_orders: rolesGrant(G('own', 'edit'), G('all', 'edit'), G('all', 'edit')),
   assets: rolesGrant(G('own'), G('own'), G('all', 'edit')),
+  // A new area (2 Dec 2026), so nothing changes until a level is set: staff and mechanics see what they hold, managers their team's, admins and owners run the stockroom.
+  // Requests (5 Dec 2026) added Can decide exceptions, a new tick: managers start with it for their team, admins and owners for everyone, so nothing changes until someone asks for an exception.
+  uniforms: rolesGrant(G('own'), G('team', 'approve'), G('all', 'edit', 'approve')),
   workshop: { user: NONE, mechanic: G('all', 'edit'), manager: NONE, admin: G('all', 'edit'), owner: G('all', 'edit') },
   whs: rolesGrant(G('own'), G('team'), G('all', 'edit')),
   // Admins and owners only while the phone's Start and Finish flow was being built; since 31 Oct 2026 (ACC-361) the standard Employee and Mechanic
@@ -282,6 +314,8 @@ const DEFAULTS = {
   company_setup: rolesGrant(NONE, NONE, G('all', 'edit')),
   access: rolesGrant(NONE, NONE, G('all', 'edit')),
   integrations: rolesGrant(NONE, NONE, G('all', 'edit')),
+  // New (10 Dec 2026), so it ships switched off: the Owner level can have a link and manage everyone's, and turns it on for the levels that should.
+  claude_connector: heldBack(G('all', 'edit')),
   // A new capability, so nothing changes until a level is set: managers can ask for help on their own account, admins and owners see everyone's
   // requests and are the ones who can let support into the account. Staff and mechanics ask their office first.
   support: rolesGrant(NONE, G('own', 'edit'), G('all', 'edit', 'approve')),

@@ -69,7 +69,7 @@ export function JobRow({ row, children }: { row: SchedRow; children?: React.Reac
 }
 
 // One line of a job's details, with the icon that says what it is.
-function Line({ icon, children }: { icon: IconName; children: React.ReactNode }) {
+export function Line({ icon, children }: { icon: IconName; children: React.ReactNode }) {
   const t = useTheme();
   return (
     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-start' }}>
@@ -79,7 +79,7 @@ function Line({ icon, children }: { icon: IconName; children: React.ReactNode })
   );
 }
 // One of the small buttons along the bottom of a job: an icon over a word.
-function Chip({ icon, label, full, busy, onPress }: { icon: IconName; label: string; full?: string; busy: boolean; onPress: () => void }) {
+export function Chip({ icon, label, full, busy = false, onPress }: { icon: IconName; label: string; full?: string; busy?: boolean; onPress: () => void }) {
   const t = useTheme();
   return (
     <Touch accessibilityRole="button" accessibilityLabel={full || label} accessibilityState={{ busy }} disabled={busy} onPress={onPress} outer={{ flex: 1 }}
