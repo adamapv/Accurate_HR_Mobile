@@ -76,6 +76,7 @@ export default function More() {
         <Row icon="shield-checkmark-outline" tint="teal" title="My qualifications" sub="Your licences and tickets" onPress={() => router.push('/quals')} />
         {can(me.access, 'documents') && <Row icon="document-text-outline" tint="violet" title="My documents" sub="Sign and open your paperwork" onPress={() => router.push('/documents')} />}
         <Row icon="construct-outline" tint="orange" title="My assets" sub="The tools issued to you" onPress={() => router.push('/assets')} />
+        {can(me.access, 'uniforms') && <Row icon="shirt-outline" tint="orange" title="My uniforms" sub="What you have been given, and take from the stockroom" onPress={() => router.push('/uniforms')} />}
         <Row icon="clipboard-outline" tint="pink" title="My forms" sub="Banking, super and other details" onPress={() => router.push('/forms')} last />
       </List>
 
