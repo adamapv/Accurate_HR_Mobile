@@ -647,3 +647,22 @@ export function richToPlain(html) {
   }
   return text.replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
+
+// ---- The words an announcement's notification carries (30 Nov 2026) ----
+// One notification row is the bell menu entry, the push to a phone and the email, so these are the words of all three. The Worker builds them with
+// announcementWords when it tells people, and the announcement pop-up draws its preview with the same function and the same cuts (pushShows), so what
+// the preview shows is what is sent. An admin may write the heading and the text of the notification themselves (push_title, push_body, at most
+// PUSH_TITLE_MAX and PUSH_BODY_MAX characters); left empty they are the announcement's title (with "Important: " in front of an important one) and
+// the start of its plain words. What is written is sent exactly as written.
+export const PUSH_TITLE_MAX = 80, PUSH_BODY_MAX = 200;
+export const PUSH_TITLE_CUT = 100, PUSH_BODY_CUT = 220;   // the most a push carries; the rest is cut with …
+export const pushCut = (v, n) => { const t = String(v || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+export function announcementWords({ title, body, pictures = 0, important = false, push_title = null, push_body = null }) {
+  const said = String(body || '').trim() || (pictures ? 'Open it in AccurateHR to see the picture.' : '');   // the plain words as they are (line breaks and all); a phone closes the gaps up when it shows them (pushShows)
+  return {
+    title: push_title || `${important ? 'Important: ' : ''}${title}`,
+    body: push_body || (said.length > 160 ? `${said.slice(0, 157)}…` : said),
+  };
+}
+// What a phone is actually shown for those words: the cuts a push applies, and the app's own name when there is no heading.
+export const pushShows = w => ({ title: pushCut(w.title, PUSH_TITLE_CUT) || 'AccurateHR', body: pushCut(w.body, PUSH_BODY_CUT) });
