@@ -36,7 +36,7 @@ One repo and one `main`, for Android and iPhone alike: the screens, rules and of
 
 ## Commands
 
-- `npm run check`: the shared-file check, the type check, and the Node tests (`scripts/test-shared.mjs`, `scripts/test-api.mjs`, `scripts/test-offline.mjs`, `scripts/test-rich.mjs`, `scripts/test-lock.mjs`, `scripts/test-flip.mjs`, `scripts/test-clock-notice.mjs`, `scripts/test-fresh-install.mjs`, `scripts/test-tasks.mjs`: who is a driver and who is never asked, Done and Undo through the outbox with no signal and sent once, a refusal in the Worker's words, and what Home's Today's tasks card is made of). Run it before committing. GitHub runs it on every pull request.
+- `npm run check`: the shared-file check, the type check, and the Node tests (`scripts/test-shared.mjs`, `scripts/test-api.mjs`, `scripts/test-offline.mjs`, `scripts/test-rich.mjs`, `scripts/test-lock.mjs`, `scripts/test-flip.mjs`, `scripts/test-times.mjs`, `scripts/test-clock-notice.mjs`, `scripts/test-fresh-install.mjs`, `scripts/test-tasks.mjs`: who is a driver and who is never asked, Done and Undo through the outbox with no signal and sent once, a refusal in the Worker's words, and what Home's Today's tasks card is made of). Run it before committing. GitHub runs it on every pull request.
 - `npm run sync:shared -- <path to AccurateHR>`: copy the shared logic and colours from a clean AccurateHR checkout and record its commit.
 - `npm run check:shared -- <path to AccurateHR>`: also says which shared files have moved on in AccurateHR since the copy.
 - `npx expo export --platform android`: bundles the app; a quick proof that everything imports.

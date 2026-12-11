@@ -4,11 +4,13 @@ const pad2 = (n: number) => String(n).padStart(2, '0');
 export const HOURS = Array.from({ length: 24 }, (_, i) => pad2(i));
 // The minutes on offer: every one, or every `step` (a time typed by hand goes in quarter hours).
 export const minuteItems = (step?: number) => { const s = step && step > 1 ? step : 1; return Array.from({ length: Math.ceil(60 / s) }, (_, i) => pad2(i * s)); };
-// Where the wheels sit for a time ('HH:MM'; none opens on `fallback`), snapped to the step. → { h: the hour, m: which of minuteItems }
+// Where the wheels sit for a time ('HH:MM'; none opens on `fallback`). With a step a time is taken UP to the next mark, never past the last one of the day: time worked goes in
+// quarter hours and 07:03 is 07:15, as shared/field-core.js roundUp15 has it. → { h: the hour, m: which of minuteItems }
 export function timeParts(hm: string, step: number | undefined, fallback: string) {
   const s = step && step > 1 ? step : 1;
   const [h, m] = (/^\d{1,2}:\d{2}$/.test(hm) ? hm : fallback).split(':').map(Number);
-  const mins = (Math.round((h * 60 + m) / s) * s) % 1440;
+  const total = h * 60 + m;
+  const mins = s > 1 ? Math.min(1440 - s, Math.ceil(total / s) * s) : total % 1440;
   return { h: Math.floor(mins / 60), m: (mins % 60) / s };
 }
 export const timeOf = (h: number, m: number, step?: number) => `${pad2(h)}:${pad2(m * (step && step > 1 ? step : 1))}`;

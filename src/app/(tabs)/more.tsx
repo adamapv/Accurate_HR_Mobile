@@ -3,7 +3,7 @@
 import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { can } from '@shared/access.js';
-import { dayNoteRow, emailIsOn, emailSwitch, notifUnread } from '@shared/field-core.js';
+import { emailIsOn, emailSwitch, notesRow, notifUnread } from '@shared/field-core.js';
 import { useState } from 'react';
 import { useSession } from '@/lib/session';
 import { API_URL, APP_BUILD, APP_ENV } from '@/lib/config';
@@ -27,7 +27,7 @@ export default function More() {
   if (state.status !== 'signedIn') return null;
   const me = state.me;
   const emailOn = emailIsOn(me.employee) as boolean, emailSw = emailSwitch(emailOn, me.employee.email) as { label: string; said: string; draft: object };
-  const noteRow = dayNoteRow(me.employee) as { label: string; sub: string };
+  const noteRow = notesRow(me.employee) as { label: string; sub: string };
   const toggleEmail = async () => {
     setProblem(''); setSaid('');
     try { await api('/me/preferences', { method: 'PUT', body: emailSw.draft }); await refreshMe(); setSaid(emailSw.said); }

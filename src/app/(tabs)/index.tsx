@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { can } from '@shared/access.js';
-import { approvalKindsFor, approvalsWaiting, approvalWaitingRow, copySaid, TODO_DONE_SAID, todoDoneDraft, todoRows, dayCards, findJob, meAttention, homeScheduleRange, JOB_SYNC, jobSyncAdd, jobSyncBody, jobSyncMore, jobSyncSaid, onlyCostCentre, openCardState, planJobCard, restHoldText, SAME_AS, sameAsLabel, timeFromJobs } from '@shared/field-core.js';
+import { approvalKindsFor, approvalsWaiting, JOB_DOCS, showJobDocs, approvalWaitingRow, copySaid, TODO_DONE_SAID, todoDoneDraft, todoRows, dayCards, findJob, meAttention, homeScheduleRange, JOB_SYNC, jobSyncAdd, jobSyncBody, jobSyncMore, jobSyncSaid, onlyCostCentre, openCardState, planJobCard, restHoldText, SAME_AS, sameAsLabel, timeFromJobs } from '@shared/field-core.js';
 import { finishChecks, holdText, safetyJobKeys, startButton, startGate, startStep } from '@shared/job-checks.js';
 import { applyToOpenCard, applyToRecent, applyToWeek, describe } from '@shared/offline-queue.js';
 import { addDaysIso } from '@shared/pickers-core.js';
@@ -17,7 +17,7 @@ import type { Draft } from '@/lib/offline-core';
 import { useSession, type Me } from '@/lib/session';
 import { useRead } from '@/lib/use-read';
 import { useOutbox } from '@/lib/use-outbox';
-import { fmtDate, fmtMins, fmtTime, localNowHM, localToday, parseDay } from '@/lib/dates';
+import { fmtDate, fmtMins, fmtTime, localNowHM, localNowQuarter, localToday, parseDay } from '@/lib/dates';
 import { useDisplay, useTheme } from '@/theme';
 import { orderForFocus } from '@shared/reading.js';
 import { Body, Button, Card, Display, Empty, Heading, Hero, List, Notice, Pill, Problem, Row, Screen, Title } from '@/ui';
@@ -120,6 +120,7 @@ function SignedIn({ me }: { me: Me }) {
   // Chat sits at the top of Home, as it sits in the top bar on the web, for a level with the Chat area.
   const canChat = can(me.access, 'chat');
   const canPo = can(me.access, 'purchase_orders', 'edit'), seesPos = can(me.access, 'purchase_orders'), canTruck = can(me.access, 'truck_requests');
+  const jobDocs = showJobDocs(me) as boolean;   // a folder is shared with this person (GET me documents_shared); nobody else is offered a button that leads nowhere
   const unread = useRead<{ unread: number }>(canChat ? '/chat/unread' : null);
   const canSync = !!(me as unknown as { simpro_jobs_available?: boolean }).simpro_jobs_available;
 
@@ -134,11 +135,11 @@ function SignedIn({ me }: { me: Me }) {
     const job = findJob(jobs.data?.rows || [], r.company_id, r.job_id);
     const btn = startButton({ onIt: onThis, card, held, rest: clock.rest, restText: clock.rest ? restHoldText(clock.rest, today, fmtDate) : '', busy: !!starting, loaded }) as { label: string; disabled: boolean; title: string };
     const start = async () => {
-      const step = startStep({ row: r, only: onlyCostCentre(job), hasJob: !!job, card, now: { date: localToday(), time: localNowHM() } }) as { form?: unknown; clockOn?: { job_label: string } & Record<string, unknown> };
+      const step = startStep({ row: r, only: onlyCostCentre(job), hasJob: !!job, card, now: { date: localToday(), time: localNowQuarter() } }) as { form?: unknown; clockOn?: { job_label: string } & Record<string, unknown> };
       if (step.form) return router.push({ pathname: '/job-card', params: { init: hand(step.form) } });
       setStarting(key); setProblem('');
       const { job_label, ...body } = step.clockOn!;
-      const at = { work_date: localToday(), clock_on: localNowHM() };
+      const at = { work_date: localToday(), clock_on: localNowQuarter() };
       try {
         const sent = await offline.submit({ kind: 'clock-on', method: 'POST', path: '/job-cards', body: { ...at, ...body }, local_card: { ...at, ...body, job_label, source: 'clock' } } as Draft);
         if (sent.outcome === 'sent') await open.reload();
@@ -200,7 +201,7 @@ function SignedIn({ me }: { me: Me }) {
 
   const clockOn = async () => {
     setBusy(true); setProblem('');
-    const at = { work_date: localToday(), clock_on: localNowHM() };
+    const at = { work_date: localToday(), clock_on: localNowQuarter() };
     try {
       const r = await offline.submit({ kind: 'clock-on', method: 'POST', path: '/job-cards', body: at, local_card: { ...at, job_label: null, source: 'clock' } });
       if (r.outcome === 'sent') await open.reload();
@@ -221,12 +222,13 @@ function SignedIn({ me }: { me: Me }) {
         <AccountMenu name={me.employee.name} detail={[me.company.company_name, me.access_level, me.employee.email].filter(Boolean).join(' · ')} />
       </View>
       {open.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(open.offlineAt)}.`}</Notice>}
-      {(seesPos || canChat || canSync || canTruck) && (
+      {(seesPos || canChat || canSync || canTruck || jobDocs) && (
         <List>
           {canChat && <Row icon="chatbubbles-outline" tint="violet" title="Chat" sub={unread.data && unread.data.unread > 0 ? `${unread.data.unread > 99 ? '99+' : unread.data.unread} unread` : 'Message the office and your crew'}
-            right={unread.data && unread.data.unread > 0 ? <Pill tone="info">{unread.data.unread > 99 ? '99+' : String(unread.data.unread)}</Pill> : undefined} onPress={() => router.push('/chats')} last={!seesPos && !canSync && !canTruck} />}
-          {seesPos && <Row icon="receipt-outline" tint="violet" title="Purchase orders" sub="Raise one, and see yours" onPress={() => router.push('/pos')} last={!canSync && !canTruck} />}
-          {canTruck && <Row icon="car-outline" tint="amber" title="Request a truck" sub="A pick up or a drop off, from the office" onPress={() => router.push('/truck-requests?request=1')} last={!canSync} />}
+            right={unread.data && unread.data.unread > 0 ? <Pill tone="info">{unread.data.unread > 99 ? '99+' : String(unread.data.unread)}</Pill> : undefined} onPress={() => router.push('/chats')} last={!seesPos && !canSync && !canTruck && !jobDocs} />}
+          {seesPos && <Row icon="receipt-outline" tint="violet" title="Purchase orders" sub="Raise one, and see yours" onPress={() => router.push('/pos')} last={!canSync && !canTruck && !jobDocs} />}
+          {canTruck && <Row icon="car-outline" tint="amber" title="Request a truck" sub="A pick up or a drop off, from the office" onPress={() => router.push('/truck-requests?request=1')} last={!canSync && !jobDocs} />}
+          {jobDocs && <Row icon="folder-outline" tint="blue" title={(JOB_DOCS as { button: string }).button} sub="The company’s shared folders" onPress={() => router.push('/shared-docs')} last={!canSync} />}
           {canSync && <Row icon="sync-outline" tint="teal" title={(syncing ? JOB_SYNC.busy : JOB_SYNC.label) as string} sub={synced || 'A job just made in simPRO shows up here'} onPress={() => { void syncJobs(); }} last />}
         </List>
       )}
@@ -254,7 +256,7 @@ function SignedIn({ me }: { me: Me }) {
               <Pill tone="neutral">{view.clockedOff ? 'Clocked off' : 'Not on the clock'}</Pill>
               {view.clockedOff && <Body tone="muted">Saved on your phone until you have signal.</Body>}
               {clock.rest && <Notice tone="danger">{restHoldText(clock.rest, today, fmtDate) as string}</Notice>}
-              <Button icon="play-circle-outline" onPress={clockOn} busy={busy} disabled={!!clock.rest}>{`Clock on · ${now}`}</Button>
+              <Button icon="play-circle-outline" onPress={clockOn} busy={busy} disabled={!!clock.rest}>{`Clock on · ${localNowQuarter()}`}</Button>
               <Button kind="plain" icon="add-circle-outline" onPress={() => router.push('/job-card')} disabled={busy}>Add time</Button>
               {last && noTimeToday && <Button kind="plain" icon="copy-outline" onPress={() => { void sameAsLast(); }} busy={copying} disabled={busy}>{sameAsLabel(last, fmtDate) as string}</Button>}
             </>
