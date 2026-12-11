@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { can } from '@shared/access.js';
-import { approvalKindsFor, approvalsWaiting, JOB_DOCS, showJobDocs, approvalWaitingRow, copySaid, TODO_DONE_SAID, todoDoneDraft, todoRows, dayCards, findJob, meAttention, homeScheduleRange, JOB_SYNC, jobSyncAdd, jobSyncBody, jobSyncMore, jobSyncSaid, onlyCostCentre, openCardState, planJobCard, restHoldText, SAME_AS, sameAsLabel, timeFromJobs } from '@shared/field-core.js';
+import { approvalKindsFor, approvalsWaiting, dayOffBanner, JOB_DOCS, showJobDocs, approvalWaitingRow, copySaid, TODO_DONE_SAID, todoDoneDraft, todoRows, dayCards, findJob, meAttention, homeScheduleRange, JOB_SYNC, jobSyncAdd, jobSyncBody, jobSyncMore, jobSyncSaid, onlyCostCentre, openCardState, planJobCard, restHoldText, SAME_AS, sameAsLabel, timeFromJobs } from '@shared/field-core.js';
 import { finishChecks, holdText, safetyJobKeys, startButton, startGate, startStep } from '@shared/job-checks.js';
 import { applyToOpenCard, applyToRecent, applyToWeek, describe } from '@shared/offline-queue.js';
 import { addDaysIso } from '@shared/pickers-core.js';
@@ -103,6 +103,12 @@ function SignedIn({ me }: { me: Me }) {
   ];
   const focusItems = orderForFocus(focusAll, day0) as typeof focusAll;
   const focusItem = focusItems.find(i => !skipped.includes(i.key)) || null;
+  // A public holiday or an RDO today (the hours go at the holiday rate, or the day is logged as the RDO): said above the clock, as the web Field view says it.
+  const dayOffToday = (['holiday', 'rdo'] as const).flatMap(kind => {
+    const day = ((week.data?.[kind === 'holiday' ? 'holidays' : 'rdos'] as { date: string; name: string }[] | undefined) || []).find(x => x.date === today);
+    const b = day ? (dayOffBanner(kind, day, null, '') as { strong: string; rest: string }) : null;
+    return b ? [{ kind, text: `${b.strong}${b.rest}` }] : [];
+  });
   const noTimeToday = !!weekView && (dayCards(weekView, today) as unknown[]).length === 0;
   // People whose job time comes from AccurateJobs do not clock on here.
   const fromJobs = timeFromJobs(me.employee, today) as boolean;
@@ -254,6 +260,8 @@ function SignedIn({ me }: { me: Me }) {
           {canSync && <Row icon="sync-outline" tint="teal" title={(syncing ? JOB_SYNC.busy : JOB_SYNC.label) as string} sub={synced || 'A job just made in simPRO shows up here'} onPress={() => { void syncJobs(); }} last />}
         </List>
       )}
+
+      {dayOffToday.map(d => <Notice key={d.kind} tone="info" icon={d.kind === 'holiday' ? 'sunny-outline' : 'home-outline'}>{d.text}</Notice>)}
 
       <Hero tone={card && clock.sameDay ? 'ok' : 'accent'}>
         {!loaded ? <Body tone="muted">{open.error ? '' : 'Loading…'}</Body>
