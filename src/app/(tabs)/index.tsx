@@ -12,11 +12,14 @@ import { applyToOpenCard, applyToRecent, applyToWeek, describe } from '@shared/o
 import { addDaysIso } from '@shared/pickers-core.js';
 import { JobRow, type SchedRow } from '@/job-row';
 import { JobSafety, type ForJobs } from '@/safety';
+import { BookedToday, type StartParts } from '@/bookings';
 import { hand } from '@/lib/handoff';
+import { bookingJobKeys, bookingMay, keysOfPath, mergeKeys, startRowOf } from '@/lib/bookings-core';
 import type { Draft } from '@/lib/offline-core';
 import { useSession, type Me } from '@/lib/session';
 import { useRead } from '@/lib/use-read';
 import { useOutbox } from '@/lib/use-outbox';
+import { useBookings } from '@/lib/use-bookings';
 import { fmtDate, fmtMins, fmtTime, localNowHM, localNowQuarter, localToday, parseDay } from '@/lib/dates';
 import { useDisplay, useTheme } from '@/theme';
 import { orderForFocus } from '@shared/reading.js';
@@ -50,6 +53,7 @@ function SignedIn({ me }: { me: Me }) {
   const open = useRead<OpenCard>('/job-cards/open');
   const queued = useOutbox();
   const day0 = localToday();
+  const bookings = useBookings(day0);   // Booked today: the person's own bookings, each with Start (at a job) and Mark done
   // The week's days for the week strip, always taking in today and tomorrow (the jobs with Start and their safety checks).
   const range = homeScheduleRange(day0) as { from: string; to: string };
   const sched = useRead<{ rows: SchedRow[] }>(`/schedule/mine?from=${range.from}&to=${range.to}`);
@@ -106,8 +110,11 @@ function SignedIn({ me }: { me: Me }) {
 
   // The statements and checklists on the jobs listed here, for someone whose level has the Job safety area; nobody else is asked.
   const canSafety = can(me.access, 'job_safety');
-  const keys = safetyJobKeys(sched.data?.rows, card, today, addDaysIso(today, 1)) as string;
+  // The jobs a booking offers Start on are read with the schedule's, so a booking is never a way round the safety checks.
+  const bookedJobs = bookingJobKeys(bookings.rows.filter(b => bookingMay(b, bookings.me, me.access).start));
+  const keys = mergeKeys(safetyJobKeys(sched.data?.rows, card, today, addDaysIso(today, 1)) as string, bookedJobs);
   const forJobs = useRead<ForJobs>(canSafety && keys ? `/job-safety/for-jobs?jobs=${keys}` : null);
+  const readKeys = keysOfPath(forJobs.readPath);   // the jobs the safety read on show was made for: Start is held only for a job it covers
   const jobs = useRead<{ rows: { id: string; company_id: string; sections: { id: string; cost_centres: { id: string }[] }[] }[] }>('/jobs');
   // Each statement is fetched once while there is signal, so it can be read and signed on to with none.
   useEffect(() => {
@@ -124,15 +131,15 @@ function SignedIn({ me }: { me: Me }) {
   const unread = useRead<{ unread: number }>(canChat ? '/chat/unread' : null);
   const canSync = !!(me as unknown as { simpro_jobs_available?: boolean }).simpro_jobs_available;
 
-  // One scheduled job: its details, its safety checks, why Start is held if it is, and Start.
-  const jobRow = (r: SchedRow, tomorrow: boolean) => {
-    const key = `${r.company_id}:${r.job_id}`, ref = { company_id: r.company_id, job_id: r.job_id, label: `#${r.job_id} ${r.job_name || ''}`.trim() };
-    if (r.activity) return <JobRow key={`${r.work_date}:${key}`} row={r} />;
+  // What goes with Start on one job: its safety checks, why Start is held if it is, and Start. A scheduled job and a booking at a job use this one, so a booking is never a way round the checks.
+  const startParts = (r: { company_id: string | null; job_id: string; job_name: string | null }, tomorrow: boolean): StartParts => {
+    const co = r.company_id || '';
+    const key = `${co}:${r.job_id}`, ref = { company_id: co, job_id: r.job_id, label: `#${r.job_id} ${r.job_name || ''}`.trim() };
     const swms = forJobs.data?.jobs?.[key] || [], lists = forJobs.data?.checks?.[key] || [];
-    const onThis = !!card && String(card.job_id) === String(r.job_id) && String(card.company_id || '') === String(r.company_id || '');
-    const gate = !tomorrow && forJobs.data ? gateOf({ job: ref, swms, lists, queued, today }) : null;
+    const onThis = !!card && String(card.job_id) === String(r.job_id) && String(card.company_id || '') === String(co);
+    const gate = !tomorrow && forJobs.data && readKeys.includes(key) ? gateOf({ job: ref, swms, lists, queued, today }) : null;
     const held = !!gate && !gate.ready, note = !onThis ? (holdText(gate) as string) : '';
-    const job = findJob(jobs.data?.rows || [], r.company_id, r.job_id);
+    const job = findJob(jobs.data?.rows || [], co, r.job_id);
     const btn = startButton({ onIt: onThis, card, held, rest: clock.rest, restText: clock.rest ? restHoldText(clock.rest, today, fmtDate) : '', busy: !!starting, loaded }) as { label: string; disabled: boolean; title: string };
     const start = async () => {
       const step = startStep({ row: r, only: onlyCostCentre(job), hasJob: !!job, card, now: { date: localToday(), time: localNowQuarter() } }) as { form?: unknown; clockOn?: { job_label: string } & Record<string, unknown> };
@@ -147,17 +154,32 @@ function SignedIn({ me }: { me: Me }) {
       } catch (e) { setProblem(e instanceof Error ? e.message : 'Something went wrong. Try again.'); }
       setStarting('');
     };
+    return {
+      safety: <JobSafety job={ref} swms={swms} lists={tomorrow ? [] : lists} queued={queued} today={today} keys={keys}
+        showFinish={onThis || finishOf({ job: ref, lists, queued, today }).some(c => c.state !== 'todo')} />,
+      controls: (
+        <>
+          {!!note && <Notice tone={gate?.held ? 'danger' : 'warn'}>{note}</Notice>}
+          {!tomorrow && !fromJobs && (
+            <>
+              <Button icon={onThis ? undefined : 'play-circle-outline'} onPress={() => { void start(); }} busy={starting === key} disabled={btn.disabled} kind={onThis || card ? 'plain' : 'primary'}>{btn.label}</Button>
+              {btn.disabled && !onThis && !note && !!btn.title && <Body tone="muted">{btn.title}</Body>}
+            </>
+          )}
+        </>
+      ),
+    };
+  };
+
+  // One scheduled job: its details, its safety checks, why Start is held if it is, and Start.
+  const jobRow = (r: SchedRow, tomorrow: boolean) => {
+    const key = `${r.company_id}:${r.job_id}`;
+    if (r.activity) return <JobRow key={`${r.work_date}:${key}`} row={r} />;
+    const parts = startParts(r, tomorrow);
     return (
       <JobRow key={`${r.work_date}:${key}`} row={r}>
-        <JobSafety job={ref} swms={swms} lists={tomorrow ? [] : lists} queued={queued} today={today} keys={keys}
-          showFinish={onThis || finishOf({ job: ref, lists, queued, today }).some(c => c.state !== 'todo')} />
-        {!!note && <Notice tone={gate?.held ? 'danger' : 'warn'}>{note}</Notice>}
-        {!tomorrow && !fromJobs && (
-          <>
-            <Button icon={onThis ? undefined : 'play-circle-outline'} onPress={() => { void start(); }} busy={starting === key} disabled={btn.disabled} kind={onThis || card ? 'plain' : 'primary'}>{btn.label}</Button>
-            {btn.disabled && !onThis && !note && !!btn.title && <Body tone="muted">{btn.title}</Body>}
-          </>
-        )}
+        {parts.safety}
+        {parts.controls}
         {canPo && <Button kind="plain" icon="receipt-outline" onPress={() => router.push({ pathname: '/raise-po', params: { job: key } })}>Raise PO</Button>}
       </JobRow>
     );
@@ -280,6 +302,9 @@ function SignedIn({ me }: { me: Me }) {
           ))}
         </Card>
       )}
+
+      {/* The bookings the office has made for the person today, with Start and Mark done (nothing shows when there are none). */}
+      <BookedToday bookings={bookings} access={me.access} startFor={b => (bookingMay(b, bookings.me, me.access).start ? startParts(startRowOf(b), false) : null)} />
 
       {focus && !showAll && (
         <>
