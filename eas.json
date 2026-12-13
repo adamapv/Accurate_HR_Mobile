@@ -1,7 +1,7 @@
 {
   "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
   "build": {
-    "production": { "distribution": "store", "autoIncrement": true, "env": { "APP_ENV": "production" } },
+    "production": { "distribution": "store", "autoIncrement": true, "ios": { "image": "latest" }, "env": { "APP_ENV": "production" } },
     "staging": { "extends": "production", "env": { "APP_ENV": "staging" } }
   },
   "submit": {
