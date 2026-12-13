@@ -17,3 +17,22 @@ export function isWide(width: number): boolean { return width >= WIDE_FROM; }
 export const SIDEBAR_RAIL = 84;
 export const SIDEBAR_OPEN = 230;
 export const SIDEBAR_WIDTH = SIDEBAR_RAIL;
+
+// How a screen opened over the tabs lays itself out in two columns on a wide screen. `isHeading` says, for each thing the screen is made of in order, whether it is a heading
+// (a heading starts a section). What comes before the first heading (the title and what is said under it) stays across the top; the sections after it are dealt into two columns,
+// in order, the first column taking the sections up to about half of what there is. It answers where the left column starts (`lead`) and where the right one starts (`cut`),
+// or nothing if there are fewer than two sections, which stay one column.
+export function splitPlan(isHeading: boolean[]): { lead: number; cut: number } | null {
+  const lead = isHeading.indexOf(true);
+  if (lead < 0) return null;
+  const starts: number[] = [];
+  isHeading.forEach((h, i) => { if (h) starts.push(i); });
+  if (starts.length < 2) return null;
+  const total = isHeading.length - lead;
+  let cut = starts[1], best = Math.abs(total - 2 * (starts[1] - lead));
+  for (const s of starts.slice(1)) {
+    const d = Math.abs(total - 2 * (s - lead));
+    if (d < best) { best = d; cut = s; }
+  }
+  return { lead, cut };
+}
