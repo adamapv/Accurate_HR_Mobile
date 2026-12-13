@@ -98,39 +98,7 @@ export default function WeekTab() {
       {ts.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(ts.offlineAt)}.`}</Notice>}
       <Problem>{ts.error}</Problem>
 
-      <Panes main={<>
-      <WeekHoursCard week={data} expected={Number(me.employee.expected_weekly_hours) || 38} fromJobs={fromJobs} today={today} />
-      {(() => {
-        const by = hoursByRate(data) as { several: boolean; rows: { key: string; label: string; hours: string }[]; note: string };
-        return by.several ? (
-          <Card>
-            <Body strong>Hours by rate</Body>
-            <Figures figures={by.rows.map(r => ({ key: r.key, label: r.label, value: r.hours })) as Figure[]} />
-            <Body tone="muted">{by.note}</Body>
-          </Card>
-        ) : null;
-      })()}
-      <Figures figures={[
-        { key: 'total', label: 'Job cards', value: data.cards.filter(c => !c.carry_in).length, sub: `${days.length} ${days.length === 1 ? 'day' : 'days'} worked` },
-        ...(canLeave && balances.length ? balances.slice(0, LEAVE_BALANCES_SHOWN as number).map(b => ({ key: `leave-${b.id}`, label: b.type_name, value: hours(b.balance_hours), sub: 'Leave balance' })) : []),
-        ...(canSafety ? [{ key: 'swms', label: 'SWMS signed on', value: counts.data ? counts.data.swms_signed : '—' },
-          { key: 'checks', label: 'Checklists done', value: counts.data ? counts.data.checklists_done : '—', tone: counts.data && counts.data.checklists_not_ok > 0 ? 'danger' as const : undefined,
-            sub: counts.data && counts.data.checklists_not_ok > 0 ? `${counts.data.checklists_not_ok} not OK` : undefined }] : []),
-      ] as Figure[]} />
-      {canLeave && (
-        <List>
-          <Row icon="calendar-outline" tint="amber" title="My leave" sub="Your balances and requests" onPress={() => router.push('/leave')} last />
-        </List>
-      )}
-
-      {canEdit && (
-        <View style={{ flexDirection: 'row', gap: 12 }}>
-          <View style={{ flex: 1 }}><Button kind="plain" onPress={copyLastWeek} disabled={busy}>Copy last week</Button></View>
-          <View style={{ flex: 1 }}><Button kind="plain" onPress={() => router.push({ pathname: '/job-card', params: { date: defaultDate, quiet: '1' } })} disabled={busy}>Add time</Button></View>
-        </View>
-      )}
-      {said && <Notice tone={said.tone}>{said.text}</Notice>}
-      </>} side={<>
+      <Panes sideFirst main={<>
       {days.length === 0 ? <Body tone="muted">{canEdit ? 'Nothing logged this week yet. Add time on the Job card tab.' : fromJobs ? 'Approved AccurateJobs job cards for this week show here.' : 'No time logged in this period.'}</Body>
         : days.map(d => {
           const row = dayRowOf(data, d) as DayRow | null, mine = dayIsMine(row) as boolean;
@@ -177,6 +145,38 @@ export default function WeekTab() {
           )}
         </Card>
       )}
+      </>} side={<>
+      <WeekHoursCard week={data} expected={Number(me.employee.expected_weekly_hours) || 38} fromJobs={fromJobs} today={today} />
+      {(() => {
+        const by = hoursByRate(data) as { several: boolean; rows: { key: string; label: string; hours: string }[]; note: string };
+        return by.several ? (
+          <Card>
+            <Body strong>Hours by rate</Body>
+            <Figures figures={by.rows.map(r => ({ key: r.key, label: r.label, value: r.hours })) as Figure[]} />
+            <Body tone="muted">{by.note}</Body>
+          </Card>
+        ) : null;
+      })()}
+      <Figures figures={[
+        { key: 'total', label: 'Job cards', value: data.cards.filter(c => !c.carry_in).length, sub: `${days.length} ${days.length === 1 ? 'day' : 'days'} worked` },
+        ...(canLeave && balances.length ? balances.slice(0, LEAVE_BALANCES_SHOWN as number).map(b => ({ key: `leave-${b.id}`, label: b.type_name, value: hours(b.balance_hours), sub: 'Leave balance' })) : []),
+        ...(canSafety ? [{ key: 'swms', label: 'SWMS signed on', value: counts.data ? counts.data.swms_signed : '—' },
+          { key: 'checks', label: 'Checklists done', value: counts.data ? counts.data.checklists_done : '—', tone: counts.data && counts.data.checklists_not_ok > 0 ? 'danger' as const : undefined,
+            sub: counts.data && counts.data.checklists_not_ok > 0 ? `${counts.data.checklists_not_ok} not OK` : undefined }] : []),
+      ] as Figure[]} />
+      {canLeave && (
+        <List>
+          <Row icon="calendar-outline" tint="amber" title="My leave" sub="Your balances and requests" onPress={() => router.push('/leave')} last />
+        </List>
+      )}
+
+      {canEdit && (
+        <View style={{ flexDirection: 'row', gap: 12 }}>
+          <View style={{ flex: 1 }}><Button kind="plain" onPress={copyLastWeek} disabled={busy}>Copy last week</Button></View>
+          <View style={{ flex: 1 }}><Button kind="plain" onPress={() => router.push({ pathname: '/job-card', params: { date: defaultDate, quiet: '1' } })} disabled={busy}>Add time</Button></View>
+        </View>
+      )}
+      {said && <Notice tone={said.tone}>{said.text}</Notice>}
       </>} />
     </Screen>
   );

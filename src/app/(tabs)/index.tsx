@@ -438,8 +438,8 @@ function SignedIn({ me }: { me: Me }) {
       {open.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(open.offlineAt)}.`}</Notice>}
       {wide ? (
         <Panes
-          main={<>{dayOffPart}{heroPart}{tasksPart}{failedBoxPart}{bookedPart}{focusBoxPart}{schedPart}</>}
-          side={<>{menuPart}{approvePart}{waitingPart}{todoPart}{weekSchedPart}{hoursPart}</>} />
+          main={<>{dayOffPart}{heroPart}{tasksPart}{schedPart}{weekSchedPart}{hoursPart}</>}
+          side={<>{failedBoxPart}{menuPart}{bookedPart}{focusBoxPart}{approvePart}{waitingPart}{todoPart}</>} />
       ) : (
         <>{menuPart}{dayOffPart}{heroPart}{tasksPart}{failedBoxPart}{bookedPart}{focusBoxPart}{approvePart}{waitingPart}{todoPart}{schedPart}{weekSchedPart}{hoursPart}</>
       )}

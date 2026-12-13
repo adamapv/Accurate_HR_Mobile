@@ -147,10 +147,10 @@ export function Display({ children }: { children: ReactNode }) {
 // The panel that leads a screen, in the app's own colour (or green for something under way), with everything on it in white.
 // Two panes on a wide screen: what the screen is for on the left (`main`, wider) and what sits beside it on the right (`side`). On a phone, or an iPad upright, it is
 // nothing at all: `main` and then `side` go one under the other exactly as they did, so a phone's screen is not changed by being made of panes.
-export function Panes({ main, side }: { main: ReactNode; side: ReactNode }) {
+export function Panes({ main, side, sideFirst }: { main: ReactNode; side: ReactNode; sideFirst?: boolean }) {
   const wide = useWide();
   const gap = space.lg;
-  if (!wide) return <>{main}{side}</>;
+  if (!wide) return sideFirst ? <>{side}{main}</> : <>{main}{side}</>;   // `sideFirst`: on a phone the right pane's things come first, as that screen has always had them
   return (
     <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 28 }}>
       <View style={{ flex: 3, gap, minWidth: 0 }}>{main}</View>
