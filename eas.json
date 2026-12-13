@@ -5,7 +5,7 @@
     "staging": { "extends": "production", "env": { "APP_ENV": "staging" } }
   },
   "submit": {
-    "production": { "ios": {} },
+    "production": { "ios": { "ascAppId": "6846851650" } },
     "staging": { "ios": {} }
   }
 }
