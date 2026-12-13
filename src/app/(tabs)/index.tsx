@@ -26,6 +26,7 @@ import { orderForFocus } from '@shared/reading.js';
 import { Body, Button, Card, Display, Empty, Heading, Hero, List, Notice, Panes, Pill, Problem, Row, Screen, Title } from '@/ui';
 import { useWide } from '@/lib/layout';
 import { OnboardingCard } from '@/onboarding-card';
+import { CompanyNews } from '@/news';
 import { SafeModeCard } from '@/safe-mode';
 import { WeekHoursCard, WeekSchedule } from '@/week-parts';
 import { AccountMenu } from '@/account-menu';
@@ -345,6 +346,7 @@ function SignedIn({ me }: { me: Me }) {
       {focus && showAll && <Button kind="plain" icon="eye-off-outline" onPress={() => { setShowAll(false); setSkipped([]); }}>One thing at a time</Button>}
     </>
   );
+  const newsPart = <CompanyNews />;
   const onboardPart = <OnboardingCard first={me.employee.name.split(/\s+/)[0]} />;
   const approvePart = (
     <>
@@ -442,9 +444,9 @@ function SignedIn({ me }: { me: Me }) {
       {wide ? (
         <Panes
           main={<>{dayOffPart}{heroPart}{tasksPart}{schedPart}{weekSchedPart}{hoursPart}</>}
-          side={<>{failedBoxPart}{menuPart}{bookedPart}{focusBoxPart}{onboardPart}{approvePart}{waitingPart}{todoPart}</>} />
+          side={<>{failedBoxPart}{menuPart}{bookedPart}{focusBoxPart}{newsPart}{onboardPart}{approvePart}{waitingPart}{todoPart}</>} />
       ) : (
-        <>{menuPart}{dayOffPart}{heroPart}{tasksPart}{failedBoxPart}{bookedPart}{focusBoxPart}{onboardPart}{approvePart}{waitingPart}{todoPart}{schedPart}{weekSchedPart}{hoursPart}</>
+        <>{menuPart}{dayOffPart}{heroPart}{tasksPart}{failedBoxPart}{bookedPart}{focusBoxPart}{newsPart}{onboardPart}{approvePart}{waitingPart}{todoPart}{schedPart}{weekSchedPart}{hoursPart}</>
       )}
 
     </Screen>

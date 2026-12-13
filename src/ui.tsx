@@ -182,10 +182,10 @@ export function Heading({ children, right }: { children: ReactNode; right?: Reac
     </View>
   );
 }
-export function Body({ children, tone = 'fg', strong }: { children: ReactNode; tone?: 'fg' | 'muted' | 'danger' | 'ok'; strong?: boolean }) {
+export function Body({ children, tone = 'fg', strong, numberOfLines }: { children: ReactNode; tone?: 'fg' | 'muted' | 'danger' | 'ok'; strong?: boolean; numberOfLines?: number }) {
   const t = useTheme();
   const onHero = useContext(OnHeroCtx);
-  return <Text style={[styles.body, strong && styles.strong, { color: onHero ? (tone === 'muted' ? WHITE_SOFT : WHITE) : t[tone] }]}>{children}</Text>;
+  return <Text numberOfLines={numberOfLines} style={[styles.body, strong && styles.strong, { color: onHero ? (tone === 'muted' ? WHITE_SOFT : WHITE) : t[tone] }]}>{children}</Text>;
 }
 export function Card({ children, flush }: { children: ReactNode; flush?: boolean }) {
   const t = useTheme();
