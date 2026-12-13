@@ -9,6 +9,8 @@ import { markStarting, noteCrash, startedCleanly } from '@/lib/crash';
 import { AppState } from 'react-native';
 import { APP_BUILD } from '@/lib/config';
 import { Body, Button, Screen, Title } from '@/ui';
+import { View } from 'react-native';
+import { column } from '@/lib/layout';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { useEffect } from 'react';
 
@@ -32,9 +34,14 @@ function Navigator() {
   return (
     <>
       <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
-      <LockProvider>
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: calm ? 'none' : 'slide_from_right', gestureEnabled: true }} />
-      </LockProvider>
+      {/* On an iPad the whole app is one centred column (src/lib/layout-core.ts); on a phone this changes nothing. */}
+      <View style={{ flex: 1, backgroundColor: t.bg }}>
+        <View style={[{ flex: 1 }, column]}>
+          <LockProvider>
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: calm ? 'none' : 'slide_from_right', gestureEnabled: true }} />
+          </LockProvider>
+        </View>
+      </View>
     </>
   );
 }

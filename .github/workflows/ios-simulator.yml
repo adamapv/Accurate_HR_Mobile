@@ -10,6 +10,11 @@ on:
         type: choice
         options: [production, staging]
         default: production
+      device:
+        description: Which kind of iOS device to open it on
+        type: choice
+        options: [iPhone, iPad]
+        default: iPhone
 jobs:
   simulator:
     runs-on: macos-latest
@@ -42,7 +47,7 @@ jobs:
         run: |
           BID=co.accuratehr.app
           if [ "${{ inputs.server }}" = staging ]; then BID=co.accuratehr.app.staging; fi
-          UDID=$(xcrun simctl list devices available | grep -m1 'iPhone' | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
+          UDID=$(xcrun simctl list devices available | grep -m1 '${{ inputs.device }}' | grep -oE '[0-9A-F]{8}-([0-9A-F]{4}-){3}[0-9A-F]{12}')
           echo "Simulator: $UDID"
           xcrun simctl boot "$UDID"
           xcrun simctl bootstatus "$UDID" -b
@@ -56,6 +61,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ always() }}
         with:
-          name: AccurateHR-${{ inputs.server }}-${{ github.run_number }}-simulator
+          name: AccurateHR-${{ inputs.server }}-${{ inputs.device }}-${{ github.run_number }}-simulator
           path: out
           if-no-files-found: warn

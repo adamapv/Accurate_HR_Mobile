@@ -9,6 +9,7 @@ import { feel } from '@/lib/haptics';
 import { Dots } from '@/dots';
 import { FlipSheet } from '@/flip';
 import { Touch } from '@/ui';
+import { column } from '@/lib/layout';
 
 // A time ('HH:MM', or '' for none) or a date ('YYYY-MM-DD'). `maxDate` stops a date after it and `minDate` one before it. `step` snaps a time to that many minutes.
 // The box opens the flip-clock sheet (src/flip.tsx); a time is shown in dots.
@@ -41,7 +42,7 @@ export function PickSheet({ title, hint, groupsFor, footerFor, empty, onPick, on
   const footer = footerFor?.(query) || '';
   return (
     <Modal visible animationType="slide" onRequestClose={onClose}>
-      <SafeAreaView style={[styles.fill, { backgroundColor: t.bg }]}>
+      <SafeAreaView style={[styles.fill, { backgroundColor: t.bg }]}><View style={[styles.fill, column]}>
         <View style={styles.head}>
           <Text accessibilityRole="header" style={[styles.title, { color: t.fg }]}>{title}</Text>
           <Pressable accessibilityRole="button" onPress={onClose} style={styles.close}><Text style={[styles.value, { color: t.accent2 }]}>Cancel</Text></Pressable>
@@ -71,7 +72,7 @@ export function PickSheet({ title, hint, groupsFor, footerFor, empty, onPick, on
               )}
             </View>
           )} />
-      </SafeAreaView>
+      </View></SafeAreaView>
     </Modal>
   );
 }
@@ -121,7 +122,7 @@ export function ChooseField<T>({ label, value, placeholder, options, search, onC
         <Text numberOfLines={1} style={[styles.value, { color: value ? t.fg : t.dim }]}>{value || placeholder}</Text>
       </Pressable>
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
-        <SafeAreaView style={[styles.fill, { backgroundColor: t.bg }]}>
+        <SafeAreaView style={[styles.fill, { backgroundColor: t.bg }]}><View style={[styles.fill, column]}>
           <View style={styles.head}>
             <Text accessibilityRole="header" style={[styles.title, { color: t.fg }]}>{label}</Text>
             <Pressable accessibilityRole="button" onPress={() => setOpen(false)} style={styles.close}><Text style={[styles.value, { color: t.accent2 }]}>Cancel</Text></Pressable>
@@ -136,7 +137,7 @@ export function ChooseField<T>({ label, value, placeholder, options, search, onC
                 {!!item.detail && <Text numberOfLines={1} style={[styles.detail, { color: t.muted }]}>{item.detail}</Text>}
               </Pressable>
             )} />
-        </SafeAreaView>
+        </View></SafeAreaView>
       </Modal>
     </View>
   );

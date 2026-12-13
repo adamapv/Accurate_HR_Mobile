@@ -25,6 +25,7 @@ import { feel } from '@/lib/haptics';
 import { VOICE_RECORDING, VOICE_TYPE, VoicePlayer } from '@/voice';
 import type { Draft, Entry } from '@/lib/offline-core';
 import { radius, space, TOUCH, useTheme } from '@/theme';
+import { column } from '@/lib/layout';
 
 const VOICE = CHAT_VOICE as Record<string, string>;
 type Person = { id: string; name: string; position?: string | null };
@@ -477,7 +478,7 @@ const styles = StyleSheet.create({
   replying: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingHorizontal: space.md, paddingTop: space.sm, borderTopWidth: 1 },
   doc: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: TOUCH },
   shade: { flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'flex-end', padding: space.md },
-  sheet: { borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
+  sheet: { ...column, borderRadius: 24, borderWidth: StyleSheet.hairlineWidth, overflow: 'hidden' },
   emoji: { flexDirection: 'row', justifyContent: 'space-around', padding: space.sm },
   emojiBtn: { width: TOUCH, height: TOUCH, borderRadius: TOUCH / 2, alignItems: 'center', justifyContent: 'center' },
   choice: { minHeight: TOUCH + 6, justifyContent: 'center', paddingHorizontal: space.lg, borderTopWidth: 1 },
