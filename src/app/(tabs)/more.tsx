@@ -14,7 +14,7 @@ import { useLock } from '@/lock';
 import * as Clipboard from 'expo-clipboard';
 import { crashText, forgetCrash, lastCrash, SAFE_MODE } from '@/lib/crash';
 import { SafeModeCard } from '@/safe-mode';
-import { Avatar, Body, Button, Card, Heading, List, Notice, Pill, Problem, Row, Screen, Title } from '@/ui';
+import { Avatar, Body, Button, Card, Heading, List, Notice, Panes, Pill, Problem, Row, Screen, Title } from '@/ui';
 
 export default function More() {
   const { state, signOut, api, refreshMe } = useSession();
@@ -35,7 +35,7 @@ export default function More() {
   };
   const unreadNotes = notifUnread(notes.data) as number;
   return (
-    <Screen>
+    <Screen panes>
       <Title>More</Title>
       <Card>
         <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
@@ -58,6 +58,7 @@ export default function More() {
         </Card>
       )}
 
+      <Panes main={<>
       <Heading>My work</Heading>
       <List>
         <Row icon="notifications-outline" tint="blue" title="Notifications" sub={unreadNotes ? `${unreadNotes} unread` : 'Leave decisions, approvals and tasks'} right={unreadNotes ? <Pill tone="info">{String(unreadNotes)}</Pill> : undefined} onPress={() => router.push('/notifications')} />
@@ -80,6 +81,7 @@ export default function More() {
         <Row icon="clipboard-outline" tint="pink" title="My forms" sub="Banking, super and other details" onPress={() => router.push('/forms')} last />
       </List>
 
+      </>} side={<>
       <Heading>Company and growth</Heading>
       <List>
         <Row icon="star-outline" tint="pink" title="My performance" sub="Your goals, reviews and 1:1s" onPress={() => router.push('/performance')} />
@@ -100,6 +102,7 @@ export default function More() {
         <Row icon="help-circle-outline" tint="violet" title="Help" sub="How to do each thing you can do" onPress={() => router.push('/help')} />
         <Row icon="globe-outline" tint="blue" title="Open in the browser" sub="Printing, for now" onPress={() => { void Linking.openURL(API_URL); }} last />
       </List>
+      </>} />
       {!!said && <Notice tone="ok">{said}</Notice>}
       <Problem>{problem}</Problem>
 

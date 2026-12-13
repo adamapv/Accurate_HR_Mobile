@@ -6,3 +6,12 @@ export const MAX_WIDTH = 720;
 export function gutterFor(width: number, max: number = MAX_WIDTH): number {
   return width > max ? Math.floor((width - max) / 2) : 0;
 }
+
+// A wide screen (an iPad or any tablet, held either way up, or a phone on its side that is as wide): the tab bar becomes a side bar and a screen may lay out two panes.
+// Below this it is the phone layout, exactly. An iPad upright is 744 to 834 wide, so it stays in the centred column; on its side it is 1024 or more, so it is wide.
+export const WIDE_FROM = 900;
+// The most a wide screen's content spreads before it is held in the middle (the side bar is not part of it).
+export const WIDE_MAX = 1120;
+export function isWide(width: number): boolean { return width >= WIDE_FROM; }
+// The width of the side bar a wide screen's tabs sit in.
+export const SIDEBAR_WIDTH = 220;

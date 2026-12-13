@@ -14,6 +14,7 @@ import { PushTaps } from '@/push-taps';
 import { SAFE_MODE } from '@/lib/crash';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useSession } from '@/lib/session';
+import { useWide, SIDEBAR_WIDTH } from '@/lib/layout';
 import { useOutbox } from '@/lib/use-outbox';
 import { Body, Button, Loading, Screen, Title } from '@/ui';
 import { useDisplay, useTheme } from '@/theme';
@@ -32,6 +33,7 @@ export default function TabsLayout() {
   const toSend = week.data ? (daysToSend(applyToWeek(week.data, queued, planJobCard), localToday()) as string[]).length : 0;
   const safetyDue = (todos.data?.policies?.length || 0) + (todos.data?.swms_unsigned?.length || 0);
   const insets = useSafeAreaInsets();
+  const wide = useWide();
   if (state.status === 'loading') return <Loading />;
   if (state.status === 'signedOut') return <Redirect href="/sign-in" />;
   if (state.status === 'unreachable') {
@@ -55,7 +57,7 @@ export default function TabsLayout() {
     <>
     {!SAFE_MODE && <ClockNotice />}
     {!SAFE_MODE && <PushTaps />}
-    <Tabs screenListeners={{ tabPress: () => feel.pick() }} screenOptions={{ headerShown: false, tabBarActiveTintColor: t.accent2, tabBarInactiveTintColor: t.muted, tabBarStyle: { position: 'absolute', marginHorizontal: 14, bottom: Math.max(insets.bottom, 10) + 4, height: 74, paddingTop: 8, paddingBottom: 12, borderRadius: 37, backgroundColor: dock, borderTopWidth: StyleSheet.hairlineWidth, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line, borderTopColor: t.line, shadowColor: '#000000', shadowOpacity: mode === 'light' ? 0.18 : 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 18 }, tabBarLabelStyle: { fontSize: 11, fontWeight: '800', marginTop: 2, lineHeight: 14 }, tabBarItemStyle: { paddingVertical: 0, height: 54 }, tabBarIconStyle: { height: 30, marginTop: 0 }, tabBarLabelPosition: 'below-icon', tabBarHideOnKeyboard: true, animation: 'fade', sceneStyle: { backgroundColor: t.bg } }}>
+    <Tabs screenListeners={{ tabPress: () => feel.pick() }} screenOptions={{ headerShown: false, tabBarActiveTintColor: t.accent2, tabBarInactiveTintColor: t.muted, tabBarStyle: wide ? { width: SIDEBAR_WIDTH, paddingTop: 24, paddingHorizontal: 12, backgroundColor: dock, borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: t.line } : { position: 'absolute', marginHorizontal: 14, bottom: Math.max(insets.bottom, 10) + 4, height: 74, paddingTop: 8, paddingBottom: 12, borderRadius: 37, backgroundColor: dock, borderTopWidth: StyleSheet.hairlineWidth, borderWidth: StyleSheet.hairlineWidth, borderColor: t.line, borderTopColor: t.line, shadowColor: '#000000', shadowOpacity: mode === 'light' ? 0.18 : 0.5, shadowRadius: 18, shadowOffset: { width: 0, height: 10 }, elevation: 18 }, tabBarPosition: wide ? 'left' : 'bottom', tabBarLabelStyle: wide ? { fontSize: 16, fontWeight: '800' } : { fontSize: 11, fontWeight: '800', marginTop: 2, lineHeight: 14 }, tabBarItemStyle: wide ? { borderRadius: 14, paddingVertical: 6 } : { paddingVertical: 0, height: 54 }, tabBarIconStyle: wide ? undefined : { height: 30, marginTop: 0 }, tabBarLabelPosition: wide ? 'beside-icon' : 'below-icon', tabBarHideOnKeyboard: true, animation: 'fade', sceneStyle: { backgroundColor: t.bg } }}>
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: icon('home'), tabBarBadge: failed || undefined }} />
       <Tabs.Screen name="day" options={{ title: 'Job card', tabBarIcon: icon('time'), tabBarBadge: toSend || undefined, tabBarAccessibilityLabel: toSend ? 'Job card. You have time to submit' : undefined }} />
       <Tabs.Screen name="safety" options={{ title: 'Safety', tabBarIcon: icon('shield-checkmark'), tabBarBadge: safetyDue ? (safetyDue > 99 ? '99+' : safetyDue) : undefined }} />

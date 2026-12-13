@@ -10,7 +10,7 @@ import { AppState } from 'react-native';
 import { APP_BUILD } from '@/lib/config';
 import { Body, Button, Screen, Title } from '@/ui';
 import { View } from 'react-native';
-import { column } from '@/lib/layout';
+import { column, useWide } from '@/lib/layout';
 import type { ErrorBoundaryProps } from 'expo-router';
 import { useEffect } from 'react';
 
@@ -31,12 +31,13 @@ export function ErrorBoundary({ error, retry }: ErrorBoundaryProps) {
 // The navigator and the lock, drawn in the person's colours (so they sit inside the theme).
 function Navigator() {
   const { t, mode, calm } = useDisplay();
+  const wide = useWide();
   return (
     <>
       <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
-      {/* On an iPad the whole app is one centred column (src/lib/layout-core.ts); on a phone this changes nothing. */}
+      {/* On an iPad held upright the whole app is one centred column, and on its side it fills the screen (src/lib/layout-core.ts); on a phone this changes nothing. */}
       <View style={{ flex: 1, backgroundColor: t.bg }}>
-        <View style={[{ flex: 1 }, column]}>
+        <View style={[{ flex: 1 }, !wide && column]}>
           <LockProvider>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: calm ? 'none' : 'slide_from_right', gestureEnabled: true }} />
           </LockProvider>

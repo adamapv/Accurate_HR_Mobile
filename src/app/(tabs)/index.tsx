@@ -23,7 +23,8 @@ import { useBookings } from '@/lib/use-bookings';
 import { fmtDate, fmtMins, fmtTime, localNowHM, localNowQuarter, localToday, parseDay } from '@/lib/dates';
 import { useDisplay, useTheme } from '@/theme';
 import { orderForFocus } from '@shared/reading.js';
-import { Body, Button, Card, Display, Empty, Heading, Hero, List, Notice, Pill, Problem, Row, Screen, Title } from '@/ui';
+import { Body, Button, Card, Display, Empty, Heading, Hero, List, Notice, Panes, Pill, Problem, Row, Screen, Title } from '@/ui';
+import { useWide } from '@/lib/layout';
 import { SafeModeCard } from '@/safe-mode';
 import { WeekHoursCard, WeekSchedule } from '@/week-parts';
 import { AccountMenu } from '@/account-menu';
@@ -48,6 +49,7 @@ export default function Home() {
 }
 
 function SignedIn({ me }: { me: Me }) {
+  const wide = useWide();
   const { api, offline, changed } = useSession();
   const theme = useTheme();
   const open = useRead<OpenCard>('/job-cards/open');
@@ -238,18 +240,8 @@ function SignedIn({ me }: { me: Me }) {
     setBusy(false);
   };
 
-  return (
-    <Screen>
-      <SafeModeCard />
-      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <View style={{ flex: 1 }}>
-          <Text style={{ color: theme.accent2, fontSize: 13.5, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 2 }}>{parseDay(today).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
-          <Title>Hi {me.employee.name.split(/\s+/)[0]}</Title>
-          <Body tone="muted">{me.company.company_name}{me.access_level ? ` · ${me.access_level}` : ''}</Body>
-        </View>
-        <AccountMenu name={me.employee.name} detail={[me.company.company_name, me.access_level, me.employee.email].filter(Boolean).join(' · ')} />
-      </View>
-      {open.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(open.offlineAt)}.`}</Notice>}
+  const menuPart = (
+    <>
       {(seesPos || canChat || canSync || canTruck || jobDocs) && (
         <List>
           {canChat && <Row icon="chatbubbles-outline" tint="violet" title="Chat" sub={unread.data && unread.data.unread > 0 ? `${unread.data.unread > 99 ? '99+' : unread.data.unread} unread` : 'Message the office and your crew'}
@@ -260,9 +252,15 @@ function SignedIn({ me }: { me: Me }) {
           {canSync && <Row icon="sync-outline" tint="teal" title={(syncing ? JOB_SYNC.busy : JOB_SYNC.label) as string} sub={synced || 'A job just made in simPRO shows up here'} onPress={() => { void syncJobs(); }} last />}
         </List>
       )}
-
+    </>
+  );
+  const dayOffPart = (
+    <>
       {dayOffToday.map(d => <Notice key={d.kind} tone="info" icon={d.kind === 'holiday' ? 'sunny-outline' : 'home-outline'}>{d.text}</Notice>)}
-
+    </>
+  );
+  const heroPart = (
+    <>
       <Hero tone={card && clock.sameDay ? 'ok' : 'accent'}>
         {!loaded ? <Body tone="muted">{open.error ? '' : 'Loading…'}</Body>
           : card && clock.sameDay ? (
@@ -293,10 +291,16 @@ function SignedIn({ me }: { me: Me }) {
           )}
         <Problem>{problem || open.error}</Problem>
       </Hero>
-
+    </>
+  );
+  const tasksPart = (
+    <>
       {/* A driver's tasks for the day, right under the clock (nothing shows for anyone else, and it shows in One thing at a time too). */}
       <TodaysTasks today={today} />
-
+    </>
+  );
+  const failedBoxPart = (
+    <>
       {failed.length > 0 && (
         <Card>
           <Notice tone="danger">{failed.length === 1 ? 'Something saved on your phone couldn’t be sent' : `${failed.length} things saved on your phone couldn’t be sent`}</Notice>
@@ -310,10 +314,16 @@ function SignedIn({ me }: { me: Me }) {
           ))}
         </Card>
       )}
-
+    </>
+  );
+  const bookedPart = (
+    <>
       {/* The bookings the office has made for the person today, with Start and Mark done (nothing shows when there are none). */}
       <BookedToday bookings={bookings} access={me.access} startFor={b => (bookingMay(b, bookings.me, me.access).start ? startParts(startRowOf(b), false) : null)} />
-
+    </>
+  );
+  const focusBoxPart = (
+    <>
       {focus && !showAll && (
         <>
           <Heading>Next for you</Heading>
@@ -332,7 +342,10 @@ function SignedIn({ me }: { me: Me }) {
         </>
       )}
       {focus && showAll && <Button kind="plain" icon="eye-off-outline" onPress={() => { setShowAll(false); setSkipped([]); }}>One thing at a time</Button>}
-
+    </>
+  );
+  const approvePart = (
+    <>
       {(!focus || showAll) && toApprove.rows.length > 0 && (
         <>
           <Heading>To approve</Heading>
@@ -344,7 +357,10 @@ function SignedIn({ me }: { me: Me }) {
           </List>
         </>
       )}
-
+    </>
+  );
+  const waitingPart = (
+    <>
       {(!focus || showAll) && waiting.length > 0 && (
         <>
           <Heading>Waiting on you</Heading>
@@ -357,7 +373,10 @@ function SignedIn({ me }: { me: Me }) {
           </List>
         </>
       )}
-
+    </>
+  );
+  const todoPart = (
+    <>
       {(!focus || showAll) && todo.length > 0 && (
         <>
           <Heading>To do</Heading>
@@ -368,7 +387,10 @@ function SignedIn({ me }: { me: Me }) {
           </List>
         </>
       )}
-
+    </>
+  );
+  const schedPart = (
+    <>
       <Heading>Scheduled today</Heading>
       {!sched.data ? <Body tone="muted">{sched.error || 'Loading…'}</Body>
         : sched.data.rows.filter(r => r.work_date === today).length === 0 ? <Empty icon="calendar-outline">Nothing published for you today.</Empty>
@@ -379,18 +401,47 @@ function SignedIn({ me }: { me: Me }) {
           {sched.data.rows.filter(r => r.work_date === addDaysIso(today, 1)).map(r => jobRow(r, true))}
         </>
       )}
-
+    </>
+  );
+  const weekSchedPart = (
+    <>
       {(!focus || showAll) && (
         <>
           <Heading>This week’s schedule</Heading>
           <WeekSchedule rows={sched.data?.rows} today={today} loading={!sched.data && !sched.error} />
         </>
       )}
+    </>
+  );
+  const hoursPart = (
+    <>
       {(!focus || showAll) && !fromJobs && (
         <>
           <Heading>This week’s hours</Heading>
           <WeekHoursCard week={weekView} expected={Number(me.employee.expected_weekly_hours) || 38} fromJobs={false} today={today} onSubmit={() => router.push('/week')} />
         </>
+      )}
+    </>
+  );
+
+  return (
+    <Screen panes>
+      <SafeModeCard />
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        <View style={{ flex: 1 }}>
+          <Text style={{ color: theme.accent2, fontSize: 13.5, fontWeight: '800', letterSpacing: 0.8, textTransform: 'uppercase', marginBottom: 2 }}>{parseDay(today).toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' })}</Text>
+          <Title>Hi {me.employee.name.split(/\s+/)[0]}</Title>
+          <Body tone="muted">{me.company.company_name}{me.access_level ? ` · ${me.access_level}` : ''}</Body>
+        </View>
+        <AccountMenu name={me.employee.name} detail={[me.company.company_name, me.access_level, me.employee.email].filter(Boolean).join(' · ')} />
+      </View>
+      {open.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(open.offlineAt)}.`}</Notice>}
+      {wide ? (
+        <Panes
+          main={<>{dayOffPart}{heroPart}{tasksPart}{failedBoxPart}{bookedPart}{focusBoxPart}{schedPart}</>}
+          side={<>{menuPart}{approvePart}{waitingPart}{todoPart}{weekSchedPart}{hoursPart}</>} />
+      ) : (
+        <>{menuPart}{dayOffPart}{heroPart}{tasksPart}{failedBoxPart}{bookedPart}{focusBoxPart}{approvePart}{waitingPart}{todoPart}{schedPart}{weekSchedPart}{hoursPart}</>
       )}
 
     </Screen>
