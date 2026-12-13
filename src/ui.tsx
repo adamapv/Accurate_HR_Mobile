@@ -1,7 +1,7 @@
 // The building blocks every screen uses, in the app's own colours and touch sizes: the screen itself (its way back and its title in a bar at the top, content
 // that eases in, pull down to read again), headings, cards, rows with an icon, pills, figures, notices, boxes to type in and buttons that give under the thumb.
 // The motion is React Native's own Animated, so nothing extra is loaded for it.
-import { Children, createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Children, createContext, isValidElement, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Animated, Easing, KeyboardAvoidingView, Platform, Pressable, RefreshControl, StyleSheet, Switch, Text, TextInput, View, type PressableProps, type StyleProp, type TextInputProps, type ViewStyle } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { router, useSegments } from 'expo-router';
@@ -10,7 +10,7 @@ import { radius, space, TOUCH, useDisplay, useTheme } from '@/theme';
 import { Dots, dotsCan } from '@/dots';
 import { feel } from '@/lib/haptics';
 import { useWide } from '@/lib/layout';
-import { MAX_WIDTH, WIDE_MAX } from '@/lib/layout-core';
+import { MAX_WIDTH, splitPlan, WIDE_MAX } from '@/lib/layout-core';
 import { useSessionMaybe } from '@/lib/session';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -66,6 +66,9 @@ export function Screen({ children, centered, panes }: { children: ReactNode; cen
   const y = useRef(new Animated.Value(0)).current, enter = useRef(new Animated.Value(0)).current;
   const { calm } = useDisplay();   // Calmer screen: every screen simply appears
   useEffect(() => { if (calm) enter.setValue(1); else Animated.timing(enter, { toValue: 1, duration: 240, easing: Easing.out(Easing.cubic), useNativeDriver: true }).start(); }, [enter, calm]);
+  // Over the tabs on a wide screen, a screen of two or more sections is laid out in two columns (see splitPlan); anything else keeps the phone's column.
+  const items = Children.toArray(children);
+  const plan = wide && !centered && segments[0] !== '(tabs)' && segments[0] !== 'sign-in' ? splitPlan(items.map(c => isValidElement(c) && c.type === Heading)) : null;
   const ctx = useMemo(() => ({ setTitle }), []);
   const shown = y.interpolate({ inputRange: [24, 56], outputRange: [0, 1], extrapolate: 'clamp' });
   const canRefresh = !centered && session?.state.status === 'signedIn';
@@ -79,10 +82,18 @@ export function Screen({ children, centered, panes }: { children: ReactNode; cen
       <Glow />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScreenCtx.Provider value={ctx}>
-          <Animated.ScrollView contentContainerStyle={[styles.screen, back && styles.under, centered && styles.centered, segments[0] === '(tabs)' && !wide && styles.overTabs, segments[0] === '(tabs)' && !wide && tabsExtra > 0 && { paddingBottom: 124 + tabsExtra }, wide && segments[0] === '(tabs)' && { paddingHorizontal: 32, paddingBottom: 40 + tabsExtra }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+          <Animated.ScrollView contentContainerStyle={[styles.screen, back && styles.under, centered && styles.centered, segments[0] === '(tabs)' && !wide && styles.overTabs, segments[0] === '(tabs)' && !wide && tabsExtra > 0 && { paddingBottom: 124 + tabsExtra }, wide && segments[0] === '(tabs)' && { paddingHorizontal: 32, paddingBottom: 40 + tabsExtra }, plan && { paddingHorizontal: 32 }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
             scrollEventThrottle={16} onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true })}
             refreshControl={canRefresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent2} colors={[t.accent]} progressBackgroundColor={t.surface2} progressViewOffset={back ? BAR : 0} /> : undefined}>
-            <Animated.View style={[styles.content, centered && styles.centered, wide && segments[0] === '(tabs)' && (panes ? styles.wideContent : styles.narrowContent), { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>{children}</Animated.View>
+            <Animated.View style={[styles.content, centered && styles.centered, wide && !centered && (segments[0] === '(tabs)' ? (panes ? styles.wideContent : styles.narrowContent) : plan ? styles.wideContent : styles.narrowContent), { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>{plan ? (
+              <>
+                {items.slice(0, plan.lead)}
+                <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 28 }}>
+                  <View style={{ flex: 1, gap: space.lg, minWidth: 0 }}>{items.slice(plan.lead, plan.cut)}</View>
+                  <View style={{ flex: 1, gap: space.lg, minWidth: 0 }}>{items.slice(plan.cut)}</View>
+                </View>
+              </>
+            ) : children}</Animated.View>
           </Animated.ScrollView>
         </ScreenCtx.Provider>
         {!centered && (
