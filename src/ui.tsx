@@ -9,6 +9,8 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import { radius, space, TOUCH, useDisplay, useTheme } from '@/theme';
 import { Dots, dotsCan } from '@/dots';
 import { feel } from '@/lib/haptics';
+import { useWide } from '@/lib/layout';
+import { MAX_WIDTH, WIDE_MAX } from '@/lib/layout-core';
 import { useSessionMaybe } from '@/lib/session';
 
 export type IconName = keyof typeof Ionicons.glyphMap;
@@ -52,8 +54,10 @@ const wordsOf = (children: ReactNode): string => typeof children === 'string' ||
 // Room a tab's screen leaves at the bottom beyond the tab bar itself (the strip that shows while on the clock sets it).
 let tabsExtra = 0;
 export function setTabsExtra(n: number) { tabsExtra = n; }
-export function Screen({ children, centered }: { children: ReactNode; centered?: boolean }) {
+// `panes`: a tab's screen that lays itself out in two `Panes` on a wide screen, so it may spread; any other stays in the phone's column in the middle.
+export function Screen({ children, centered, panes }: { children: ReactNode; centered?: boolean; panes?: boolean }) {
   const t = useTheme();
+  const wide = useWide();
   const session = useSessionMaybe();
   const segments = useSegments() as string[];
   const back = !centered && segments[0] !== '(tabs)' && segments[0] !== 'sign-in' && router.canGoBack();
@@ -75,10 +79,10 @@ export function Screen({ children, centered }: { children: ReactNode; centered?:
       <Glow />
       <KeyboardAvoidingView style={styles.fill} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <ScreenCtx.Provider value={ctx}>
-          <Animated.ScrollView contentContainerStyle={[styles.screen, back && styles.under, centered && styles.centered, segments[0] === '(tabs)' && styles.overTabs, segments[0] === '(tabs)' && tabsExtra > 0 && { paddingBottom: 124 + tabsExtra }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+          <Animated.ScrollView contentContainerStyle={[styles.screen, back && styles.under, centered && styles.centered, segments[0] === '(tabs)' && !wide && styles.overTabs, segments[0] === '(tabs)' && !wide && tabsExtra > 0 && { paddingBottom: 124 + tabsExtra }, wide && segments[0] === '(tabs)' && { paddingHorizontal: 32, paddingBottom: 40 + tabsExtra }]} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
             scrollEventThrottle={16} onScroll={Animated.event([{ nativeEvent: { contentOffset: { y } } }], { useNativeDriver: true })}
             refreshControl={canRefresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={t.accent2} colors={[t.accent]} progressBackgroundColor={t.surface2} progressViewOffset={back ? BAR : 0} /> : undefined}>
-            <Animated.View style={[styles.content, centered && styles.centered, { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>{children}</Animated.View>
+            <Animated.View style={[styles.content, centered && styles.centered, wide && segments[0] === '(tabs)' && (panes ? styles.wideContent : styles.narrowContent), { opacity: enter, transform: [{ translateY: enter.interpolate({ inputRange: [0, 1], outputRange: [10, 0] }) }] }]}>{children}</Animated.View>
           </Animated.ScrollView>
         </ScreenCtx.Provider>
         {!centered && (
@@ -130,6 +134,19 @@ export function Display({ children }: { children: ReactNode }) {
   return <Text style={[styles.display, { color }]}>{children}</Text>;
 }
 // The panel that leads a screen, in the app's own colour (or green for something under way), with everything on it in white.
+// Two panes on a wide screen: what the screen is for on the left (`main`, wider) and what sits beside it on the right (`side`). On a phone, or an iPad upright, it is
+// nothing at all: `main` and then `side` go one under the other exactly as they did, so a phone's screen is not changed by being made of panes.
+export function Panes({ main, side }: { main: ReactNode; side: ReactNode }) {
+  const wide = useWide();
+  const gap = space.lg;
+  if (!wide) return <>{main}{side}</>;
+  return (
+    <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 28 }}>
+      <View style={{ flex: 3, gap, minWidth: 0 }}>{main}</View>
+      <View style={{ flex: 2, gap, minWidth: 0 }}>{side}</View>
+    </View>
+  );
+}
 export function Hero({ children, tone = 'accent' }: { children: ReactNode; tone?: 'accent' | 'ok' }) {
   const t = useTheme();
   const base = tone === 'ok' ? '#15803D' : t.accent;
@@ -349,6 +366,9 @@ const styles = StyleSheet.create({
   hero: { borderRadius: 30, padding: 22, gap: space.md, overflow: 'hidden' },
   heroBlob: { position: 'absolute', borderRadius: 999 },
   overTabs: { paddingBottom: 124 },
+  // A tab's screen on a wide screen: held in the middle, further out than the phone's column, and with more air around it.
+  narrowContent: { width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
+  wideContent: { width: '100%', maxWidth: WIDE_MAX, alignSelf: 'center' },
   buttonGlow: { shadowOpacity: 0.5, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 8 },
   heading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: space.md, marginTop: space.md, marginBottom: -space.xs, minHeight: 34 },
   headingText: { flex: 1, fontSize: 22, fontWeight: '800', letterSpacing: -0.6 },

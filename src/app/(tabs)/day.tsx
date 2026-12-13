@@ -16,7 +16,7 @@ import { useTheme } from '@/theme';
 import { Dots } from '@/dots';
 import { WhenField } from '@/pickers';
 import { DayCardRows, DayGaps, DayHours, DayTimeline, type DayCard, type DayEntry, type Gap } from '@/day-parts';
-import { Body, Button, Card, Empty, Hero, Notice, Pill, Problem, Screen, Title, Touch, type Tone } from '@/ui';
+import { Body, Button, Card, Empty, Hero, Notice, Pill, Panes, Problem, Screen, Title, Touch, type Tone } from '@/ui';
 
 type Week = { period: { period_start: string; period_end: string }; cards: DayCard[]; entries: DayEntry[]; pending?: number; days: { id: string; work_date: string; status: string; decision_note?: string | null; auto?: number }[]; flags: { kind: string; date: string | null; text: string }[] };
 type OpenCard = { card: (DayCard & { activity_id?: string | null }) | null };
@@ -71,7 +71,7 @@ export default function Day() {
   ]);
 
   return (
-    <Screen>
+    <Screen panes>
       <Title>{dayLongOf(date, today, longDate) as string}</Title>
       {/* The day: back and forward a day at a time, or the date box; never a day to come. */}
       <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 10 }}>
@@ -86,6 +86,7 @@ export default function Day() {
       {week.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(week.offlineAt)}.`}</Notice>}
       <Problem>{week.error}</Problem>
 
+      <Panes main={<>
       {fromJobs ? <Card><Body strong>Your time comes from AccurateJobs</Body><Body tone="muted">Add your job cards there and submit them each day. Approved hours show up here.</Body></Card>
         : card ? (
           <Hero tone="ok">
@@ -113,7 +114,7 @@ export default function Day() {
         {dayRow && !mine && <Body tone="muted">This day can’t be changed while it is with your approver or approved.</Body>}
         {dayRow?.status === 'submitted' && <Button kind="plain" icon="arrow-undo-outline" onPress={pullBack} disabled={busy}>Pull back</Button>}
       </Card>
-
+      </>} side={<>
       {!!view && cards.length === 0 && <Empty icon="time-outline">{fromJobs ? 'Approved AccurateJobs job cards for this day show here.' : 'Nothing logged yet. Add time above, or clock on from Home.'}</Empty>}
       {cards.length > 0 && <DayCardRows cards={cards} entries={entries} onEdit={mine && !fromJobs ? edit : undefined} />}
       {mine && !fromJobs && <DayGaps noLunch={noLunchCard(cards) as DayCard | null} gaps={gaps} onEdit={edit} onAdd={add} />}
@@ -121,6 +122,7 @@ export default function Day() {
       {mine && queries.map(c => <Body key={c.key} tone="muted">{c.text}</Body>)}
       {said && <Notice tone={said.tone}>{said.text}</Notice>}
       {canSubmit && <Button icon="paper-plane-outline" onPress={submit} busy={busy}>Submit day</Button>}
+      </>} />
     </Screen>
   );
 }

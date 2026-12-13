@@ -9,6 +9,7 @@ import { useSession } from '@/lib/session';
 import { feel } from '@/lib/haptics';
 import { space, useDisplay, useTheme } from '@/theme';
 import { Avatar, Toggle, Touch, type IconName } from '@/ui';
+import { column } from '@/lib/layout';
 
 export function AccountMenu({ name, detail }: { name: string; detail: string }) {
   const t = useTheme();
@@ -30,7 +31,7 @@ export function AccountMenu({ name, detail }: { name: string; detail: string }) 
       <Touch accessibilityRole="button" accessibilityLabel={`${name}: your menu`} onPress={() => { feel.tap(); setOpen(true); }}><Avatar name={name} size={52} /></Touch>
       <Modal visible={open} transparent animationType={calm ? 'none' : 'slide'} statusBarTranslucent onRequestClose={() => setOpen(false)}>
         <Pressable accessibilityLabel="Close" style={styles.dim} onPress={() => setOpen(false)} />
-        <View style={[styles.sheet, { backgroundColor: t.surface, paddingBottom: insets.bottom + space.lg }]}>
+        <View style={[styles.sheet, column, { backgroundColor: t.surface, paddingBottom: insets.bottom + space.lg }]}>
           <View style={[styles.grip, { backgroundColor: t.line }]} />
           <View style={styles.who}>
             <Avatar name={name} size={56} />

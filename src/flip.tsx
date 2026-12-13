@@ -11,6 +11,7 @@ import { feel } from '@/lib/haptics';
 import { space, useDisplay, useTheme } from '@/theme';
 import { Dots } from '@/dots';
 import { Button } from '@/ui';
+import { useGutter } from '@/lib/layout';
 
 const TILE = 104;
 const INK = '#F4F4F5', TILE_TOP = '#2B2B33', TILE_BOTTOM = '#1A1A20', BEZEL = '#09090C', HINGE = '#3D3D47';
@@ -59,6 +60,7 @@ function Wheel({ items, index, onIndex, caption, small }: { items: string[]; ind
 export function FlipSheet({ title, mode, value, min, max, step, onSet, onClose }: { title: string; mode: 'time' | 'date'; value: string; min?: string; max?: string; step?: number; onSet: (v: string) => void; onClose: () => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const gutter = useGutter();   // an iPad: the sheet is the same column as the app
   const today = isoLocal(new Date());
   const [time, setTime] = useState(() => timeParts(mode === 'time' ? value : '', step, localNowHM()));
   const [date, setDate] = useState(() => dateParts(clampDay(mode === 'date' && value ? value : today, min, max)));
@@ -75,7 +77,7 @@ export function FlipSheet({ title, mode, value, min, max, step, onSet, onClose }
   return (
     <Modal transparent visible animationType="none" statusBarTranslucent onRequestClose={() => leave()}>
       <Animated.View style={[StyleSheet.absoluteFill, styles.dim, { opacity: a }]}><Pressable accessibilityLabel={W.close} style={StyleSheet.absoluteFill} onPress={() => leave()} /></Animated.View>
-      <Animated.View style={[styles.sheet, { backgroundColor: t.surface, paddingBottom: insets.bottom + space.lg, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [520, 0] }) }] }]}>
+      <Animated.View style={[styles.sheet, { left: gutter, right: gutter, backgroundColor: t.surface, paddingBottom: insets.bottom + space.lg, transform: [{ translateY: a.interpolate({ inputRange: [0, 1], outputRange: [520, 0] }) }] }]}>
         <View style={[styles.grip, { backgroundColor: t.line }]} />
         <View style={styles.head}>
           <Text accessibilityRole="header" style={[styles.title, { color: t.fg }]}>{title}</Text>

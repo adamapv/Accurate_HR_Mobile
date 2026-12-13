@@ -31,9 +31,11 @@ module.exports = {
     scheme: staging ? 'accuratehr-staging' : 'accuratehr',
     userInterfaceStyle: 'dark',
     backgroundColor: '#0A0A12',
-    ios: { bundleIdentifier: staging ? 'co.accuratehr.app.staging' : 'co.accuratehr.app', supportsTablet: false, buildNumber: String(build || 1),
+    ios: { bundleIdentifier: staging ? 'co.accuratehr.app.staging' : 'co.accuratehr.app', supportsTablet: true, buildNumber: String(build || 1),
       // The app uses only the phone's own encryption (HTTPS), which Apple treats as exempt; this answers its export question for every upload.
-      config: { usesNonExemptEncryption: false } },
+      config: { usesNonExemptEncryption: false },
+      // An iPad runs the app as itself, in any direction (Apple expects that for multitasking); a phone stays upright (orientation above). The app is one centred column either way.
+      infoPlist: { 'UISupportedInterfaceOrientations~ipad': ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationPortraitUpsideDown', 'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'] } },
     android: {
       package: staging ? 'co.accuratehr.app.staging' : 'co.accuratehr.app',
       versionCode: build || 1,

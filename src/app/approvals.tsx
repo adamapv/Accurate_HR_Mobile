@@ -12,6 +12,7 @@ import { fmtDate, fmtTime, parseDay } from '@/lib/dates';
 import { fmtMoney } from '@/lib/money';
 import { useTheme } from '@/theme';
 import { Body, Button, Card, Choice, Empty, Field, Notice, Pill, Problem, Screen, Title } from '@/ui';
+import { column } from '@/lib/layout';
 
 type Kind = { key: 'leave' | 'time' | 'expenses'; label: string; noun: string; one: string; pendingPath: string; empty: string; sub: string };
 type Row = { id: string; employee_name?: string } & Record<string, unknown>;
@@ -108,7 +109,7 @@ function Queue({ kind }: { kind: Kind }) {
 
       <Modal visible={!!short} transparent animationType="slide" onRequestClose={() => setShort(null)}>
         <View style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' }}>
-          <View style={{ backgroundColor: t.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, gap: 12 }}>
+          <View style={{ ...column, backgroundColor: t.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, gap: 12 }}>
             <Body strong>{short?.ask.title}</Body>
             <Body tone="muted">{short?.ask.body}</Body>
             <Body strong>{short?.ask.label}</Body>
@@ -122,7 +123,7 @@ function Queue({ kind }: { kind: Kind }) {
 
       <Modal visible={!!rejecting} transparent animationType="slide" onRequestClose={() => setRejecting(null)}>
         <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0,0,0,0.6)' }}>
-          <View style={{ backgroundColor: t.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, gap: 14 }}>
+          <View style={{ ...column, backgroundColor: t.surface, borderTopLeftRadius: 28, borderTopRightRadius: 28, padding: 22, gap: 14 }}>
             <Body strong>{ask.title}</Body>
             <Field label={ask.label} value={reason} onChangeText={setReason} multiline autoFocus />
             <Button kind="danger" onPress={() => { const r = rejecting; setRejecting(null); if (r) void decide(r, 'reject', reason.trim()); }}>{ask.confirmLabel}</Button>

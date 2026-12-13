@@ -11,6 +11,7 @@ import { fmtDate, localNowHM, localToday } from '@/lib/dates';
 import { useOutbox } from '@/lib/use-outbox';
 import { useRead } from '@/lib/use-read';
 import { useTheme } from '@/theme';
+import { SIDEBAR_WIDTH, useWide } from '@/lib/layout';
 import { setTabsExtra, Touch } from '@/ui';
 
 type Open = { card: { id: string; work_date: string; clock_on: string; job_label: string | null; activity_label: string | null } | null; night: unknown; recent?: unknown[] };
@@ -20,6 +21,7 @@ export function ClockStrip() {
   const t = useTheme();
   const insets = useSafeAreaInsets();
   const path = usePathname();
+  const wide = useWide();
   const open = useRead<Open>('/job-cards/open');
   const queued = useOutbox();
   const [, tick] = useState(0);
@@ -30,7 +32,7 @@ export function ClockStrip() {
   if (!card || !on) return null;
   const clock = openCardState({ card, night: open.data?.night || null, recent: applyToRecent(open.data?.recent || [], queued), date: localToday(), time: localNowHM() }) as { sameDay: boolean; elapsed: number };
   return (
-    <View accessibilityRole="summary" style={[styles.strip, { bottom: Math.max(insets.bottom, 10) + 74 + 8, backgroundColor: t.surface, borderColor: t.line2, shadowColor: '#000' }]}>
+    <View accessibilityRole="summary" style={[styles.strip, wide ? { bottom: Math.max(insets.bottom, 10) + 14, left: SIDEBAR_WIDTH + 24, right: 24, maxWidth: 520 } : { bottom: Math.max(insets.bottom, 10) + 74 + 8 },  { backgroundColor: t.surface, borderColor: t.line2, shadowColor: '#000' }]}>
       <View style={[styles.live, { backgroundColor: t.ok }]} />
       <View style={styles.words}>
         <Text numberOfLines={1} style={[styles.line, { color: t.fg }]}>{clockStripLine(card, clock.sameDay, clock.elapsed, fmtDate) as string}</Text>
