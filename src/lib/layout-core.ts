@@ -13,5 +13,7 @@ export const WIDE_FROM = 900;
 // The most a wide screen's content spreads before it is held in the middle (the side bar is not part of it).
 export const WIDE_MAX = 1120;
 export function isWide(width: number): boolean { return width >= WIDE_FROM; }
-// The width of the side bar a wide screen's tabs sit in.
-export const SIDEBAR_WIDTH = 220;
+// The side bar a wide screen's tabs sit in: a slim rail of icons, or opened out with the names beside them.
+export const SIDEBAR_RAIL = 84;
+export const SIDEBAR_OPEN = 230;
+export const SIDEBAR_WIDTH = SIDEBAR_RAIL;
