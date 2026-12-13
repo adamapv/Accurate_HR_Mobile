@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { can } from '@shared/access.js';
-import { approvalKindsFor, approvalsWaiting, dayOffBanner, JOB_DOCS, showJobDocs, approvalWaitingRow, copySaid, TODO_DONE_SAID, todoDoneDraft, todoRows, dayCards, findJob, meAttention, homeScheduleRange, JOB_SYNC, jobSyncAdd, jobSyncBody, jobSyncMore, jobSyncSaid, onlyCostCentre, openCardState, planJobCard, restHoldText, SAME_AS, sameAsLabel, timeFromJobs } from '@shared/field-core.js';
+import { WHOLE_DAY_WORDS, approvalKindsFor, approvalsWaiting, dayOffBanner, JOB_DOCS, showJobDocs, approvalWaitingRow, copySaid, TODO_DONE_SAID, todoDoneDraft, todoRows, dayCards, findJob, meAttention, homeScheduleRange, JOB_SYNC, jobSyncAdd, jobSyncBody, jobSyncMore, jobSyncSaid, onlyCostCentre, openCardState, planJobCard, restHoldText, SAME_AS, sameAsLabel, timeFromJobs } from '@shared/field-core.js';
 import { finishChecks, holdText, safetyJobKeys, startButton, startGate, startStep } from '@shared/job-checks.js';
 import { applyToOpenCard, applyToRecent, applyToWeek, describe } from '@shared/offline-queue.js';
 import { addDaysIso } from '@shared/pickers-core.js';
@@ -411,6 +411,7 @@ function SignedIn({ me }: { me: Me }) {
         <>
           <Heading>This week’s schedule</Heading>
           <WeekSchedule rows={sched.data?.rows} today={today} loading={!sched.data && !sched.error} />
+          {can(me.access, 'schedule_day') && <Button kind="plain" icon="people-outline" onPress={() => router.push('/whole-day')}>{WHOLE_DAY_WORDS.link as string}</Button>}
         </>
       )}
     </>
