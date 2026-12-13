@@ -14,7 +14,7 @@ import { useOutbox } from '@/lib/use-outbox';
 import { fmtDate, fmtTime, localToday, parseDay } from '@/lib/dates';
 import { ChooseField } from '@/pickers';
 import { WeekHoursCard } from '@/week-parts';
-import { Body, Button, Card, Field, Figures, List, Notice, Pill, Problem, Row, Screen, Title, type Figure } from '@/ui';
+import { Body, Button, Card, Field, Figures, List, Notice, Panes, Pill, Problem, Row, Screen, Title, type Figure } from '@/ui';
 
 type Period = { id: string; period_start: string; period_end: string; label: string | null };
 type WeekCard = { id: string; work_date: string; clock_on: string; clock_off: string | null; job_label: string | null; activity_label: string | null; notes: string | null; lunch?: number | boolean; carry_in?: boolean; pending?: boolean; splits?: unknown[] };
@@ -88,7 +88,7 @@ export default function WeekTab() {
   ]);
 
   return (
-    <Screen>
+    <Screen panes>
       <Title>My week</Title>
       <Body tone="muted">{fmtDate(period.period_start)} – {fmtDate(period.period_end)}{wk.status ? ` · ${weekPillLabel(wk) || STATUS[wk.status] || wk.status}` : ''}</Body>
       {(periods.data?.rows.length || 0) > 1 && (
@@ -98,6 +98,7 @@ export default function WeekTab() {
       {ts.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(ts.offlineAt)}.`}</Notice>}
       <Problem>{ts.error}</Problem>
 
+      <Panes main={<>
       <WeekHoursCard week={data} expected={Number(me.employee.expected_weekly_hours) || 38} fromJobs={fromJobs} today={today} />
       {(() => {
         const by = hoursByRate(data) as { several: boolean; rows: { key: string; label: string; hours: string }[]; note: string };
@@ -129,7 +130,7 @@ export default function WeekTab() {
         </View>
       )}
       {said && <Notice tone={said.tone}>{said.text}</Notice>}
-
+      </>} side={<>
       {days.length === 0 ? <Body tone="muted">{canEdit ? 'Nothing logged this week yet. Add time on the Job card tab.' : fromJobs ? 'Approved AccurateJobs job cards for this week show here.' : 'No time logged in this period.'}</Body>
         : days.map(d => {
           const row = dayRowOf(data, d) as DayRow | null, mine = dayIsMine(row) as boolean;
@@ -176,6 +177,7 @@ export default function WeekTab() {
           )}
         </Card>
       )}
+      </>} />
     </Screen>
   );
 }
