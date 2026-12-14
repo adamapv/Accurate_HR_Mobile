@@ -5,9 +5,11 @@ import { useEffect, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import { ACTION_SAID, BOOKING_WORDS, LANES, actionBody, actionButtons, actionPath, bookingActions, bookingDraft, bookingFacts, bookingTitle, boardRows, cardFoot, cardTags, cardWhen, clashLine, clashQuery, declinedRows, detailWhen, durationChoices,
-  durationLabel, attendingChoices, addFilesLabel, canAddFile, filesFullWords, formPickJob, formOf, formProblem, formStart, formType, formWho, isStart, mondayOf, moveBody, moveStart, moveTitle, queuedDraft, reasonPrompt, rowsFor, rowsOn, savedWords, startOf, statusPill, submitLabel,
+  durationLabel, attendingChoices, cleanTypes, typeNew, TYPE_COLOURS, TYPES_SAVED, addFilesLabel, canAddFile, filesFullWords, formPickJob, formOf, formProblem, formStart, formType, formWho, isStart, mondayOf, moveBody, moveStart, moveTitle, queuedDraft, reasonPrompt, rowsFor, rowsOn, savedWords, startOf, statusPill, submitLabel,
   toScheduleCount, visitBody, visitChanged, visitHint, wouldSuit, addDays, weekDays, weekRange, dayWords, problemSentence, typesStart, VISIT_SAVED } from '@shared/booking-core.js';
+import { can } from '@shared/access.js';
 import { findJob } from '@shared/field-core.js';
+import { openFile } from '@/lib/open-file';
 import { useSession } from '@/lib/session';
 import { uploadPhoto } from '@/lib/upload';
 import { useJobStars } from '@/lib/use-job-stars';
@@ -40,6 +42,7 @@ export default function Bookings() {
   const [who, setWho] = useState('');
   const [open, setOpen] = useState<Row | null>(null);
   const [form, setForm] = useState<{ row: Row | null; start: Form } | null>(null);
+  const [editTypes, setEditTypes] = useState(false);
   const [said, setSaid] = useState('');
   const days = weekDays(monday) as string[];
   const week = useRead<Week>(mode === 'week' ? `/bookings?from=${days[0]}&to=${days[6]}` : null);
@@ -55,6 +58,7 @@ export default function Bookings() {
   const canBook = !!data?.can_book;
   const offered = typesStart(types.data?.rows || []) as { id: string; name: string; default_mins: number }[];
 
+  if (editTypes) return <TypesEditor start={(types.data?.rows || []).filter(t => t.active)} onDone={async () => { setEditTypes(false); setSaid(TYPES_SAVED as string); await types.reload(); }} onCancel={() => setEditTypes(false)} />;
   if (form) return <BookingForm row={form.row} start={form.start} staff={week.data?.staff || []} people={people} offered={offered} today={today}
     onDone={async (text) => { setForm(null); setOpen(null); setSaid(text); await reload(); }} onCancel={() => setForm(null)} />;
   if (open) {
@@ -86,6 +90,7 @@ export default function Bookings() {
       <Choice options={[{ key: 'week', label: 'Week' }, { key: 'board', label: W.board }]} value={mode} onChange={setMode} />
       {people.length > 1 && <ChooseField<Person | null> label="Who" placeholder="Everyone" value={people.find(p => p.id === who)?.name || ''} options={[{ key: 'all', title: 'Everyone', item: null }, ...people.map(p => ({ key: p.id, title: p.name, item: p as Person | null }))]} onChoose={p => setWho(p?.id || '')} />}
       {canBook && <Button icon="add" onPress={() => setForm({ row: null, start: formStart({ employee_id: people.length === 1 ? people[0].id : who, starts_at: startOf(today, 9 * 60) }) as Form })}>{W.add}</Button>}
+      {can(access, 'company_setup', 'edit') && <Button kind="plain" icon="color-palette-outline" onPress={() => setEditTypes(true)}>Booking types</Button>}
       {!!said && <Notice tone="ok">{said}</Notice>}
       {read.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">No signal. Showing what was saved.</Notice>}
       <Problem>{read.error}</Problem>
@@ -130,7 +135,9 @@ function Detail({ row, me, access, today, offline, api, onChange, onEdit, onClos
   const [notes, setNotes] = useState(row.visit_notes || '');
   const [vfiles, setVfiles] = useState<File[]>(row.visit_files || []);
   const pill = statusPill(row) as { label: string; tone: string };
-  const run = async (fn: () => Promise<string>) => { setBusy(true); setProblem(''); try { await onChange(await fn()); } catch (e) { setProblem(say(e)); } setBusy(false); };
+  const { sessionId } = useSession();
+  const view = (kind: 'files' | 'visit-files', n: number, f: File) => run(async () => { await openFile(sessionId(), `/bookings/${encodeURIComponent(row.id)}/${kind}/${n}`, f.name); return ''; });
+  const run = async (fn: () => Promise<string>) => { setBusy(true); setProblem(''); try { const t = await fn(); if (t) await onChange(t); } catch (e) { setProblem(say(e)); } setBusy(false); };
   const post = (action: string, text: string) => run(async () => { await api(actionPath(row, action), { method: 'POST', body: actionBody(action, note) }); setReason(null); setNote(''); return text; });
   const queue = (action: 'postpone' | 'done', text: string) => run(async () => { await offline.submit(queuedDraft(row, action, actionBody(action, note)) as never); setReason(null); setNote(''); return text; });
   const press = (key: string) => {
@@ -151,6 +158,7 @@ function Detail({ row, me, access, today, offline, api, onChange, onEdit, onClos
         {!!facts.notes && <Notice tone="info">{facts.notes}</Notice>}
         {!!facts.rescheduled && <Body tone="muted">{facts.rescheduled}</Body>}
         {facts.decision && <Notice tone="warn">{`${facts.decision.label}${facts.decision.note}`}</Notice>}
+        {(row.files || []).map((f, n) => <Button key={f.key} kind="plain" icon="document-outline" disabled={busy} onPress={() => { void view('files', n, f); }}>{`Open ${f.name}`}</Button>)}
         {!!facts.tel && <Button kind="plain" icon="call-outline" onPress={() => { void Linking.openURL(facts.tel).catch(() => {}); }}>Call</Button>}
         {!!facts.map && <Button kind="plain" icon="map-outline" onPress={() => { void Linking.openURL(facts.map).catch(() => {}); }}>Map</Button>}
       </Card>
@@ -178,6 +186,7 @@ function Detail({ row, me, access, today, offline, api, onChange, onEdit, onClos
         <Card>
           <Heading>{W.visit}</Heading>
           <Field label="What you found and did" value={notes} onChangeText={setNotes} multiline />
+          {(row.visit_files || []).map((f, n) => <Button key={f.key} kind="plain" icon="document-outline" disabled={busy} onPress={() => { void view('visit-files', n, f); }}>{`Open ${f.name}`}</Button>)}
           <FilesBox files={vfiles} onChange={setVfiles} what="visit" onProblem={setProblem} />
           <Body tone="muted">{visitHint(true) as string}</Body>
           <Button busy={busy} disabled={!(visitChanged(row, notes, vfiles) as boolean)} onPress={() => { void run(async () => { await offline.submit(queuedDraft(row, 'visit', visitBody(notes, vfiles)) as never); return VISIT_SAVED as string; }); }}>Save</Button>
@@ -222,6 +231,39 @@ function FilesBox({ files, onChange, what, onProblem }: { files: File[]; onChang
         </>
       )}
     </View>
+  );
+}
+
+// The company's kinds of booking (a survey, an inspection): the whole list is saved at once, and one left off is kept, hidden. Only for a level that may change the company's setup.
+function TypesEditor({ start, onDone, onCancel }: { start: BType[]; onDone: () => Promise<void>; onCancel: () => void }) {
+  const { api } = useSession();
+  const [list, setList] = useState<{ id: string | null; name: string; colour: string; default_mins: number }[]>(() => start.map(t => ({ id: t.id, name: t.name, colour: t.colour, default_mins: t.default_mins })));
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const edit = (i: number, p: Partial<(typeof list)[number]>) => setList(l => l.map((t, n) => (n === i ? { ...t, ...p } : t)));
+  const save = async () => {
+    const clean = cleanTypes(list) as { types?: unknown[]; error?: string };
+    if (clean.error) return setProblem(problemSentence(clean.error) as string);
+    setBusy(true); setProblem('');
+    try { await api('/booking-types', { method: 'PUT', body: { types: clean.types } }); await onDone(); } catch (e) { setProblem(say(e)); }
+    setBusy(false);
+  };
+  return (
+    <Screen>
+      <Title>Booking types</Title>
+      {list.map((t, i) => (
+        <Card key={t.id || `new-${i}`}>
+          <Field label="Name" value={t.name} onChangeText={v => edit(i, { name: v })} maxLength={40} />
+          <ChooseField<string> label="Colour" placeholder="Choose" value={t.colour} options={(TYPE_COLOURS as string[]).map(c => ({ key: c, title: c, item: c }))} onChoose={c => edit(i, { colour: c })} />
+          <ChooseField<number> label="Usually takes" placeholder="Choose" value={durationLabel(t.default_mins) as string} options={(durationChoices(t.default_mins) as number[]).map(m => ({ key: String(m), title: durationLabel(m) as string, item: m }))} onChoose={m => edit(i, { default_mins: m })} />
+          <Button kind="plain" onPress={() => setList(l => l.filter((_, n) => n !== i))}>Take off the list</Button>
+        </Card>
+      ))}
+      <Button kind="plain" icon="add" onPress={() => setList(l => [...l, typeNew(l) as (typeof list)[number]])}>Add a type</Button>
+      <Problem>{problem}</Problem>
+      <Button busy={busy} onPress={() => { void save(); }}>Save</Button>
+      <Button kind="plain" onPress={onCancel}>Cancel</Button>
+    </Screen>
   );
 }
 
