@@ -31,6 +31,9 @@ const lockClock = process.env.IOS_LOCK_CLOCK === '1' || info.lockClock === true;
 // only in a build that asks for it (IOS_SIRI=1, or "siri" in build-info.json, which the iPhone workflows write). Each shortcut only opens a screen.
 const siri = process.env.IOS_SIRI === '1' || info.siri === true;
 const scheme = staging ? 'accuratehr-staging' : 'accuratehr';
+// Notifications from the Worker on an iPhone: the app registers its token only in a build that asks (IOS_PUSH=1, or "pushIos" in build-info.json, which the
+// iPhone build workflow writes), because the Worker can send to it only once it holds the Apple account's push key.
+const pushIos = process.env.IOS_PUSH === '1' || info.pushIos === true;
 const iosId = staging ? 'co.accuratehr.app.staging' : 'co.accuratehr.app';
 const hasPush = !staging && fs.existsSync(path.join(__dirname, 'google-services.json'));
 
@@ -69,7 +72,7 @@ module.exports = {
       ['expo-audio', { microphonePermission: 'AccurateHR uses the microphone to record a voice message in a chat.', enableBackgroundRecording: false, enableBackgroundPlayback: false }],
       // The app lock asks the phone who is holding it; the app never sees a face or a fingerprint.
       ['expo-local-authentication', { faceIDPermission: 'AccurateHR uses Face ID to unlock the app when you have switched the app lock on.' }],
-      // A notification stays up while someone is on the clock. Nothing is pushed to the phone yet, so remote notifications are off.
+      // A notification stays up while someone is on the clock, and the Worker's notifications are shown by the phone itself; nothing is done in the background, so background remote notifications are off.
       ['expo-notifications', { color: '#5468FF', enableBackgroundRemoteNotifications: false }],
       // The fall gauge reads only which way is down (the accelerometer), which needs no permission; the motion and fitness permission is left out on purpose.
       ['expo-sensors', { motionPermission: false }],
@@ -78,6 +81,6 @@ module.exports = {
       ...(siri ? [['./plugins/siri-shortcuts', { scheme, spoken: ['Accurate HR'] }]] : []),
       ['expo-splash-screen', { backgroundColor: '#0A0A12', image: './assets/images/splash-icon.png', imageWidth: 120 }],
     ],
-    extra: { push: hasPush, pushIos: process.env.IOS_PUSH === '1', lockClock, apiUrl: staging ? 'https://staging.accuratehr.co' : 'https://app.accuratehr.co', env: staging ? 'staging' : 'production', build, commit, ...(EAS_PROJECT_ID ? { eas: { projectId: EAS_PROJECT_ID } } : {}) },
+    extra: { push: hasPush, pushIos, lockClock, apiUrl: staging ? 'https://staging.accuratehr.co' : 'https://app.accuratehr.co', env: staging ? 'staging' : 'production', build, commit, ...(EAS_PROJECT_ID ? { eas: { projectId: EAS_PROJECT_ID } } : {}) },
   },
 };
