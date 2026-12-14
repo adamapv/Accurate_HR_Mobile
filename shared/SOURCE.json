@@ -1,11 +1,11 @@
 {
   "repo": "adamapv/AccurateHR",
-  "commit": "db8155f21be72959f424f1455f81f852f26a46ff",
+  "commit": "878b71d2fb0d181fb47ef92b2543aa6a15d9062d",
   "files": {
     "access.js": "240eb72c7c7d44ccfb01a856418fd8b26521ac1fbd7115d04a56fe6bfe0f5914",
     "pay-rules.js": "f6b1fe411612f1280d33a8bbb572af2e2dd990e294e14e9ff51c25601c8fc13a",
     "pickers-core.js": "69740eab9e2d1e43947ee57f173893d8a5343192fcf32802f01d72894240b554",
-    "field-core.js": "3d95b83e654042c05dc4304c9dddebe5d9d46742dc4e66b55c5b5aa058b1ac6a",
+    "field-core.js": "670591ace30bc370948c47565ca34d224ad5876ff080b43f24f80d431046dd62",
     "job-checks.js": "41e28047578969ddcb83454844599f01d0e033cd5af18287e71768797d77571a",
     "whs-core.js": "6ba147163402118254d9d5eec7e47bc06eba72882e48b92506282e6fe173287d",
     "chat-core.js": "680c21faa39948096d6d1190c817ac5727b031b66afc6ac88dd439d11598f11c",
@@ -16,7 +16,8 @@
     "locale.js": "a947ac130aad76d4823d8c2c26c52508048e6c538fe013c890494fe45d343595",
     "help.js": "3bcf33ad17143cdf118e9a42e13c9eadf2550c6088ffd76e2c7d56416d3d0bca",
     "task-core.js": "76114cc992ce91a692084a19c7f96dcb1f3de372c59e516ca424fc47fe3914af",
-    "booking-core.js": "15a552367f8b4c64d7e8335096aac0602cc8d3f2b24bf45bf3601ea5e0fa78c9",
+    "booking-core.js": "a9ffd75ed70bf7fdc9c9fd0a666107afdaebbec0d962cfb3196aed928de2e2da",
+    "calendar-core.js": "aae7575da4f1b7a6ffc4bfa735b14b6ef80e4829281f4a4c3000ade5975ebc73",
     "uniform-core.js": "92f987cbd36f0daaf7ac89295995c2318eacca05156e585a6a872f9aa6a074be",
     "../src/theme/tokens.ts": "23c765d708eed8e2179e3b8853b2b9abc062325c3132da59a87bbc938e478cf6"
   }
