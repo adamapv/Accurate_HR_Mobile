@@ -122,5 +122,22 @@ check(!/#[0-9A-Fa-f]{3,8}\b|rgba?\(/.test(code(card)) && /useTheme\(\)/.test(car
 check(!/accurate|worksafe|workcover|melbourne|simpro/i.test(code(card) + code(hook) + code(core)), 'no customer’s name, city or regulator in what the card says');
 check(/Linking\.openURL\(href\)/.test(card) && /placeLines\(row\)/.test(card), 'the pick-up and drop-off open the phone’s own maps from the addresses the shared rule gives');
 
+// "I can't do this", Try again and a note on a finished task: through the outbox like Done, shown at once, sent once.
+h = harness(); h.off.setSession(A); h.online(false);
+await h.off.submit(taskDraft(rows[0], 'cant', { reason: 'shut', note: 'gate chained' }));
+v = taskView(rows, h.off.entries(), today);
+check(h.off.entries()[0].path === '/tasks/t0/cant' && h.off.entries()[0].body.reason === 'shut' && ids(v.open) === 't1,t2' && ids(v.sent) === 't0' && v.sent[0].waiting === 'cant', '“I can’t do this” waits on the phone and the task leaves the list at once');
+const flagged = rows.map(x => (x.id === 't0' ? { ...x, cant_at: '2026-11-26 07:00', cant_reason: 'shut', cant_note: 'gate chained' } : x));
+await h.off.submit(taskDraft(flagged[0], 'retry'));
+v = taskView(flagged, h.off.entries(), today);
+check(h.off.entries().some(e => e.path === '/tasks/t0/retry') && ids(v.sent) === '' && v.open.some(x => x.id === 't0'), 'Try again puts it back on the list');
+const finished = rows.map(x => (x.id === 't1' ? { ...x, status: 'done' } : x));
+await h.off.submit(taskDraft(finished[1], 'note', { done_note: 'left at the gate', done_files: [] }));
+v = taskView(finished, h.off.entries(), today);
+check(h.off.entries().some(e => e.path === '/tasks/t1/note' && e.body.done_note === 'left at the gate') && v.done.find(x => x.id === 't1').done_note === 'left at the gate', 'a note on a finished task waits and already shows');
+h.online(true); await h.off.replay();
+check(h.sent.map(e => e.path).join() === '/tasks/t0/cant,/tasks/t0/retry,/tasks/t1/note', 'all three are sent in order once the signal returns');
+check(/offline\.submit\(taskDraft\(/.test(hook) && !/method:\s*'(POST|PUT|DELETE)'|\bapi\(/.test(code(read('../src/task-note.tsx'))), 'the note panel only uploads a photo; it sends no write of its own, every write goes through the outbox');
+
 console.log(failures ? `\n${failures} failed` : '\nAll task card checks passed');
 process.exit(failures ? 1 : 0);
