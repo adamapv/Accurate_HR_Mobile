@@ -8,7 +8,7 @@ import { ThemeProvider, useDisplay } from '@/theme';
 import { markStarting, noteCrash, startedCleanly } from '@/lib/crash';
 import { AppState } from 'react-native';
 import { APP_BUILD } from '@/lib/config';
-import { Body, Button, Screen, Title } from '@/ui';
+import { Body, Button, Glow, Screen, Title } from '@/ui';
 import { View } from 'react-native';
 import { column, useWide } from '@/lib/layout';
 import type { ErrorBoundaryProps } from 'expo-router';
@@ -37,6 +37,7 @@ function Navigator() {
       <StatusBar style={mode === 'light' ? 'dark' : 'light'} />
       {/* On an iPad held upright the whole app is one centred column, and on its side it fills the screen (src/lib/layout-core.ts); on a phone this changes nothing. */}
       <View style={{ flex: 1, backgroundColor: t.bg }}>
+        <Glow />
         <View style={[{ flex: 1 }, !wide && column]}>
           <LockProvider>
             <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: t.bg }, animation: calm ? 'none' : 'slide_from_right', gestureEnabled: true }} />
