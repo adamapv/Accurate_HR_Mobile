@@ -1,4 +1,4 @@
-// Approvals: leave requests, days of time and expense claims waiting for the person's decision, for a level that can approve them. Each is a card with Approve
+// Approvals: leave requests, days of time, expense claims and allowances waiting for the person's decision, for a level that can approve them. Each is a card with Approve
 // and Reject; a reject asks for the reason, which is sent to the person. Approving leave that clashes with the schedule asks first, saying who comes off what.
 // Which kinds are shown, what each row says and what is asked are the web app's own rules (shared/field-core.js); the server checks every decision again.
 import { useState } from 'react';
@@ -13,8 +13,9 @@ import { fmtMoney } from '@/lib/money';
 import { useTheme } from '@/theme';
 import { Body, Button, Card, Choice, Empty, Field, Notice, Pill, Problem, Screen, Title } from '@/ui';
 import { column } from '@/lib/layout';
+import { ALLOWANCE_KIND, AllowanceQueue } from '@/allowance-approvals';
 
-type Kind = { key: 'leave' | 'time' | 'expenses'; label: string; noun: string; one: string; pendingPath: string; empty: string; sub: string };
+type Kind = { key: 'leave' | 'time' | 'expenses' | 'allowances'; label: string; noun: string; one: string; pendingPath: string; empty: string; sub: string };
 type Row = { id: string; employee_name?: string } & Record<string, unknown>;
 type Shown = { title: string; meta: string; notes: string[]; flags: string[] };
 const fmt = { fmtDate: (d: string) => fmtDate(String(d).slice(0, 10)), fmtHours: (n: number) => `${Number(n || 0).toFixed(1).replace(/\.0$/, '')}h`, fmtMoney };
@@ -24,7 +25,10 @@ export default function Approvals() {
   const { state } = useSession();
   const { kind: want } = useLocalSearchParams<{ kind?: string }>();
   const access = state.status === 'signedIn' ? state.me.access : {};
-  const kinds = approvalKindsFor((area: string, need: string) => can(access, area, need as 'approve')) as Kind[];
+  const sharedKinds = approvalKindsFor((area: string, need: string) => can(access, area, need as 'approve')) as Kind[];
+  // Allowances are added here as the web's Home does: the shared kinds are leave, time and expenses.
+  const mayAllowances = can(access, 'allowances', 'approve');
+  const kinds = [...sharedKinds, ...(mayAllowances ? [ALLOWANCE_KIND as unknown as Kind] : [])];
   const [picked, setPicked] = useState('');
   if (state.status !== 'signedIn') return <Redirect href="/" />;
   if (!kinds.length) return <Screen><Title>Approvals</Title><Empty icon="lock-closed-outline">Your access level does not approve anything.</Empty></Screen>;
@@ -33,7 +37,7 @@ export default function Approvals() {
     <Screen>
       <Title>Approvals</Title>
       {kinds.length > 1 && <Choice options={kinds.map(k => ({ key: k.key, label: k.label }))} value={kind.key} onChange={setPicked} />}
-      <Queue key={kind.key} kind={kind} />
+      {kind.key === 'allowances' ? <AllowanceQueue key="allowances" /> : <Queue key={kind.key} kind={kind} />}
     </Screen>
   );
 }
