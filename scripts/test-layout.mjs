@@ -5,11 +5,11 @@ let failures = 0;
 const check = (cond, msg) => { console.log(`${cond ? 'PASS' : 'FAIL'}  ${msg}`); if (!cond) failures++; };
 
 console.log('\n-- the column');
-check(MAX_WIDTH === 720, 'is 720 points wide at most');
-check(gutterFor(360) === 0 && gutterFor(430) === 0 && gutterFor(720) === 0, 'a phone, and anything up to the column, has no side space: nothing changes there');
-check(gutterFor(744) === 12 && gutterFor(810) === 45 && gutterFor(1024) === 152, 'an iPad upright has a little each side, and wider has more');
-check(gutterFor(1080) === 180 && gutterFor(1366) === 323, 'on its side an iPad keeps the same column, in the middle');
-check(gutterFor(811) === 45 && gutterFor(811) * 2 + MAX_WIDTH <= 811, 'the sides never take more than the screen has');
+check(MAX_WIDTH === 800, 'is 800 points wide at most');
+check(gutterFor(360) === 0 && gutterFor(430) === 0 && gutterFor(800) === 0, 'a phone, and anything up to the column, has no side space: nothing changes there');
+check(gutterFor(744) === 0 && gutterFor(834) === 17 && gutterFor(1024) === 112, 'an iPad upright has a little each side, and wider has more');
+check(gutterFor(1080) === 140 && gutterFor(1366) === 283, 'on its side an iPad keeps the same column, in the middle');
+check(gutterFor(811) === 5 && gutterFor(811) * 2 + MAX_WIDTH <= 811, 'the sides never take more than the screen has');
 
 console.log('\n-- wide screens');
 check(WIDE_FROM === 900 && WIDE_MAX > MAX_WIDTH && SIDEBAR_WIDTH > 0 && SIDEBAR_RAIL < SIDEBAR_OPEN && SIDEBAR_OPEN < 300, 'wide starts at 900 and spreads further than the column');

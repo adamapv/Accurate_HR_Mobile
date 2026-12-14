@@ -116,7 +116,8 @@ export function Screen({ children, centered, panes }: { children: ReactNode; cen
   );
 }
 // A soft light in the app's own colours behind the top of every screen. Rings of the same colour laid over each other, since nothing here can blur.
-function Glow() {
+// The soft glow behind every screen. The root layout draws it too, across the whole window, so on an iPad held upright the strips beside the column carry it as well (each screen's own opaque background covers the root's inside the column).
+export function Glow() {
   const t = useTheme();
   const rings = (size: number, colour: string, style: ViewStyle) => (
     <View pointerEvents="none" style={[styles.glow, { width: size, height: size }, style]}>
