@@ -5,11 +5,13 @@ import { Pressable, View } from 'react-native';
 import { DOWS, LAYERS, VIEWS, agendaEmpty, agendaGroups, calendarRange, calendarTitle, dayClearNote, daySections, expandByDay, holidayHeadline, isDayMark, itemColour, itemMeta, itemTags, layersShown, monthCell,
   monthWeeks, onToday, relDay, scopeNote, SECTION_TITLES, stepDate, summarise, toggleLayer, visibleItems, weekHead } from '@shared/calendar-core.js';
 import { useRead } from '@/lib/use-read';
+import { useSession } from '@/lib/session';
+import { EventForm, type EventCopy } from '@/calendar-event';
 import { fmtDate, fmtTime, localToday, parseDay } from '@/lib/dates';
 import { useTheme } from '@/theme';
 import { Body, Button, Card, Choice, Heading, Loading, Notice, Pill, Problem, Screen, Title, Toggle } from '@/ui';
 
-type Item = { id: string; kind: string; layer: string; date: string; end_date: string | null; title: string; subtitle?: string | null; tint?: string | null; colour?: string | null; people?: { id: string; name: string }[]; time?: string | null; end_time?: string | null; hours?: number | null; status?: string | null; draft?: boolean; masked?: boolean };
+type Item = { id: string; kind: string; layer: string; date: string; end_date: string | null; title: string; subtitle?: string | null; tint?: string | null; colour?: string | null; people?: { id: string; name: string }[]; editable?: boolean; event?: EventCopy; time?: string | null; end_time?: string | null; hours?: number | null; status?: string | null; draft?: boolean; masked?: boolean };
 type Cal = { from: string; to: string; today: string; scope: Record<string, string | boolean | number[] | null>; items: Item[] };
 type Colour = { hex: string } | { tint: string };
 
@@ -30,6 +32,9 @@ export default function CalendarScreen() {
   const [date, setDate] = useState(today);
   const [picked, setPicked] = useState(today);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
+  const { changed } = useSession();
+  const [editing, setEditing] = useState<{ event: EventCopy | null; date: string } | null>(null);
+  const [said, setSaid] = useState('');
   const range = calendarRange(view, date) as { from: string; to: string; monthStart?: string; days?: string[] };
   const read = useRead<Cal>(`/calendar?from=${range.from}&to=${range.to}&layers=${ALL}`);
   const data = read.data && read.readPath?.startsWith(`/calendar?from=${range.from}&to=${range.to}`) ? read.data : undefined;
@@ -53,6 +58,7 @@ export default function CalendarScreen() {
         <Body tone="muted">{itemMeta(it, FMT) as string || (SECTION_TITLES as Record<string, string>)[it.layer]}</Body>
         {(it.people?.length || 0) > 0 && it.kind !== 'leave' && <Body tone="muted">{it.people!.slice(0, 6).map(p => p.name).join(', ')}{it.people!.length > 6 ? ` and ${it.people!.length - 6} more` : ''}</Body>}
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>{(itemTags(it) as string[]).map(x => <Pill key={x} tone="warn">{x}</Pill>)}</View>
+        {it.editable && it.event && <View style={{ alignSelf: 'flex-start' }}><Button kind="plain" icon="create-outline" onPress={() => { setSaid(''); setEditing({ event: it.event!, date: it.date }); }}>Change</Button></View>}
       </View>
     </View>
   );
@@ -73,6 +79,7 @@ export default function CalendarScreen() {
           </View>
         ))}
         {marks.length > 0 && rest.length > 0 && null}
+        {data?.scope.can_create_events === true && <Button kind="plain" icon="add" onPress={() => { setSaid(''); setEditing({ event: null, date: iso }); }}>Add an event</Button>}
       </Card>
     );
   };
@@ -89,6 +96,9 @@ export default function CalendarScreen() {
       <Heading>{calendarTitle(view, date, range, today, FMT) as string}</Heading>
       {read.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(read.offlineAt)}.`}</Notice>}
       <Problem>{read.error}</Problem>
+      {!!said && <Notice tone="ok">{said}</Notice>}
+      {editing && data && <EventForm key={editing.event?.id || 'new'} event={editing.event} date={editing.date} today={today} scope={data.scope} onClose={() => setEditing(null)}
+        onDone={words => { setEditing(null); setSaid(words); changed(); void read.reload(); }} />}
       {!data ? (read.error ? null : <Loading />) : (
         <>
           {view === 'month' && range.monthStart && (
