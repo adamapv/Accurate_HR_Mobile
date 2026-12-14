@@ -62,6 +62,8 @@ export default function More() {
       <Heading>My work</Heading>
       <List>
         <Row icon="notifications-outline" tint="blue" title="Notifications" sub={unreadNotes ? `${unreadNotes} unread` : 'Leave decisions, approvals and tasks'} right={unreadNotes ? <Pill tone="info">{String(unreadNotes)}</Pill> : undefined} onPress={() => router.push('/notifications')} />
+        {can(me.access, 'takes_bookings') || can(me.access, 'bookings') ? <Row icon="calendar-outline" tint="violet" title="Bookings" sub="The week, the board, and making a booking" onPress={() => router.push('/bookings')} /> : null}
+        <Row icon="calendar-number-outline" tint="blue" title="Calendar" sub="Holidays, leave, jobs, events and what’s due" onPress={() => router.push('/calendar')} />
         {can(me.access, 'schedule_day') && <Row icon="people-outline" tint="teal" title={WHOLE_DAY_WORDS.title as string} sub="Where everyone is working today" onPress={() => router.push('/whole-day')} />}
         {can(me.access, 'chat') && <Row icon="chatbubbles-outline" tint="violet" title="Chat" sub="Message the office and your crew" onPress={() => router.push('/chats')} />}
         {can(me.access, 'purchase_orders') && <Row icon="receipt-outline" tint="violet" title="Purchase orders" sub="Raise one, and see yours" onPress={() => router.push('/pos')} />}

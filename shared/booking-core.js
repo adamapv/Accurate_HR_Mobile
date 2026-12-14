@@ -333,3 +333,153 @@ export function cleanTypes(list) {
 }
 // The types offered in the form: the ones still on the list, and the one a booking already has even if it has since been taken off.
 export const typesFor = (types, currentId) => (types || []).filter(t => t.active || t.id === currentId);
+
+// ---- the screens' own rules (moved out of public/bookings.js so the phone app says the same things) ----
+// A status as a pill: its words (a booking closed by a card's time says so) and tone. The tone names are the web app's pill tones.
+export const PILL_TONE = { requested: 'warn', booked: 'info', postponed: 'warn', declined: 'warn', done: 'ok', cancelled: 'muted' };
+export const statusPill = row => ({ label: row.status === 'done' && row.done_how === 'time' ? BOOKING_WORDS.doneByTime : statusWord(row.status), tone: PILL_TONE[row.status] });
+// The lengths offered: the usual ones, and the one it has now when that is not among them. [minutes], shortest first.
+export const durationChoices = current => [...new Set([...DURATIONS, Number(current) || DEFAULT_MINS])].sort((a, b) => a - b);
+// Capital letter and a full stop: the server's problem words (formProblem) as a sentence.
+export const problemSentence = problem => problem.charAt(0).toUpperCase() + problem.slice(1) + '.';
+export const savedWords = (isNew, requested) => isNew ? (requested ? 'Sent to them to schedule' : 'Booked') : 'Saved';
+export const submitLabel = (isNew, requested) => !isNew ? 'Save' : requested ? 'Send to them' : 'Book';
+export const MODAL_WORDS = { changeTitle: 'Change booking', newSub: 'They are told as soon as it is saved.', pickTime: 'Pick a time', letThemChoose: 'Let them choose the time', whenSuit: 'When would suit',
+  whenSuitHint: 'Optional. They choose the time and you are told.', wantedPlaceholder: 'Any morning next week', chooseWho: 'Choose who to book', noType: 'No type', clashLead: 'Check before you book: ', clashTail: '. You can still book it.' };
+export const clashLine = clashes => clashes.map(clashWords).join('. ');
+// The question for GET /bookings/clashes, or null when there is nothing to ask (a request has no time yet). `exceptId` is the booking being changed.
+export function clashQuery(form, exceptId) {
+  if (form.requested || !form.employee_id || !isStart(form.starts_at)) return null;
+  return { employee_id: form.employee_id, starts_at: form.starts_at, duration_mins: form.duration_mins, except: exceptId };
+}
+// Choosing "Pick a time" or "Let them choose": a booking given a time opens on the one the form was started with, else 9 am today.
+export const formWho = (form, requested, startedAt, today) => ({ ...form, requested, starts_at: !requested && !isStart(form.starts_at) ? (startedAt || startOf(today, 9 * 60)) : form.starts_at });
+// Choosing a type sets how long it usually takes (still the booker's to change).
+export const formType = (form, offered, typeId) => { const t = (offered || []).find(x => x.id === typeId); return { ...form, type_id: typeId, duration_mins: t ? t.default_mins : form.duration_mins }; };
+export const typeLabel = t => `${t.name} · ${durationLabel(t.default_mins)}`;
+// Picking a job fills in its site, address and customer, each still the booker's to change; a box already typed in is left alone.
+export function formPickJob(form, job) {
+  const from = fromJob(job);
+  return { ...form, job_key: `${job.company_id}:${job.id}`, site_name: form.site_name || from.site_name, address: form.address || from.address, customer_name: form.customer_name || from.customer_name };
+}
+// Who else can be added as attending (everyone but the booked person), who already is, and who is left to add.
+export function attendingChoices(staff, form) {
+  const others = (staff || []).filter(p => p.id !== form.employee_id);
+  return { others, attending: others.filter(p => form.people_ids.includes(p.id)), addable: others.filter(p => !form.people_ids.includes(p.id)) };
+}
+export const personLabel = p => p.position ? `${p.name} · ${p.position}` : p.name;
+export const jobBoxHint = hasJob => hasJob ? 'Their time on this job on the day marks the booking done. ' : 'Optional. Linked to a job, their time on it on the day marks the booking done. ';
+// Whether another file may be added, and what to say when not (`what` is 'booking' or 'visit').
+export const canAddFile = files => (files || []).length < MAX_FILES;
+export const filesFullWords = what => `A ${what} holds up to ${MAX_FILES} files.`;
+export const addFilesLabel = files => (files || []).length ? 'Add more' : 'Add photos or documents';
+// What a move sends (the booked person's own change), and what it says when done.
+export const moveBody = (starts, mins) => ({ starts_at: starts, duration_mins: Number(mins), schedule: true });
+export const moveStart = (booking, today) => isStart(booking.starts_at) ? booking.starts_at : startOf(today, 9 * 60);
+export const moveTitle = booking => isParked(booking) || isRequest(booking) ? 'Give this booking a time' : 'Move this booking';
+export const moveSub = booking => `${bookingTitle(booking)}. Whoever booked it is told.`;
+export const movedSaid = (before, saved) => `${isStart(before.starts_at) ? 'Moved to' : 'Booked for'} ${whenWords(saved)}`;
+// What a drag on the calendar says afterwards (a move, a new length), and how clashes are put when it still went through.
+export const dragMovedSaid = starts_at => `Moved to ${whenWords({ starts_at })}`;
+export const dragSizedSaid = mins => `Now ${durationLabel(mins)}`;
+export const clashToast = (lead, clashes) => clashes.length ? `${lead}, but check: ${clashLine(clashes)}` : '';
+// Where a click on a free spot of a day's column starts a booking: that day, on the half hour above the click.
+export const clickStart = (ymd, mins) => startOf(ymd, Math.max(0, Math.floor(mins / 30) * 30));
+// Where a carried booking lands: the grab point's offset is taken off, then snapped inside the day (movedTo is the same for a drop with no grab).
+export const carriedMins = (mins, grab) => Math.max(0, Math.min(1440 - SNAP_MINS, snap(mins - grab)));
+// What a new booking from the screen starts at: the day asked for, else this week's today or first day, at 9 am; and who it opens for.
+export const newBookingStart = ({ startsAt, days, today, picked, people }) => ({ employee_id: picked || (people.length === 1 ? people[0].id : ''), starts_at: startsAt || startOf(days.includes(today) ? today : days[0], 9 * 60) });
+
+// What each button of a booking does, as the actions it offers, in the order they sit: [{ key, label, kind }], kind 'primary', 'danger' or ''.
+// `acts` is bookingActions (Home keeps to what is done on the day by turning the rest off). A booking with a job is marked done by its time, so Mark done is not the main button there.
+export function actionButtons(row, acts) {
+  const parked = isParked(row) || isRequest(row);
+  return [
+    acts.done && !row.job_id && { key: 'done', label: BOOKING_WORDS.done, kind: 'primary' },
+    parked && acts.move && { key: 'schedule', label: BOOKING_WORDS.schedule, kind: 'primary' },
+    acts.edit && { key: 'edit', label: 'Change', kind: '' },
+    !acts.edit && !parked && acts.move && { key: 'move', label: BOOKING_WORDS.move, kind: '' },
+    acts.postpone && { key: 'postpone', label: BOOKING_WORDS.postpone, kind: '' },
+    acts.done && !!row.job_id && { key: 'done', label: BOOKING_WORDS.done, kind: '' },
+    acts.reopen && { key: 'reopen', label: BOOKING_WORDS.reopen, kind: '' },
+    acts.cancel && { key: 'cancel', label: BOOKING_WORDS.cancel, kind: 'danger' },
+  ].filter(Boolean);
+}
+// What each action posts and says: the route's last part, the body, and the words after. A postpone and a cancel carry the reason typed.
+export const ACTION_SAID = { postpone: 'Postponed', done: 'Marked done', cancel: 'Cancelled', reopen: 'Booked again' };
+export const actionBody = (action, note) => action === 'postpone' || action === 'cancel' ? { note: String(note ?? '') } : {};
+export const actionPath = (row, action) => `/bookings/${encodeURIComponent(row.id)}/${action}`;
+// The question put before a postpone or a cancel: someone else's booking takes a reason (they are sent it); on your own it is optional.
+export const reasonPrompt = (row, me, action) => {
+  const theirs = needsReason(row, me);
+  return { title: action === 'cancel' ? 'Cancel this booking?' : 'Postpone this booking?', label: theirs ? BOOKING_WORDS.reasonLabel : BOOKING_WORDS.reasonOwn, required: theirs, multiline: true, danger: true,
+    confirmLabel: action === 'cancel' ? BOOKING_WORDS.cancel : BOOKING_WORDS.postpone };
+};
+// Everything a booking says, as lines: where (meta), the type, who, who is also attending, the job, the project manager, the contact, notes, the new time, why it was parked or cancelled,
+// and what to call or open on a map. Each line is { label, value } and only the ones the booking has are there.
+export function bookingFacts(row, showWho) {
+  const contact = [row.contact_name, row.contact_phone, row.contact_email].filter(Boolean).join(' · ');
+  return {
+    meta: bookingMeta(row),
+    lines: [
+      row.type_name && { label: 'Type', value: row.type_name, colour: row.type_colour },
+      showWho && { label: 'Who', value: row.employee_name || '' },
+      (row.people || []).length > 0 && { label: 'Also', value: row.people.map(p => p.name).join(', ') },
+      row.job_id && { label: 'Job', value: jobWords(row) },
+      row.pm_name && { label: 'PM', value: `${row.pm_name} (project manager, told about each step)` },
+      contact && { label: 'Contact', value: contact },
+    ].filter(Boolean),
+    notes: row.notes || '', rescheduled: rescheduledWords(row),
+    decision: (isParked(row) || row.status === 'cancelled') && row.decision_note ? { label: `${statusWord(row.status)}: `, note: row.decision_note } : null,
+    tel: telHref(row.contact_phone), map: mapHref(row.address), files: row.files || [],
+  };
+}
+// The line under a booking's title: when, and for a request or a parked booking what is missing.
+export const detailWhen = row => isRequest(row) ? `${NO_TIME} · ${durationLabel(row.duration_mins)}${row.wanted ? ` · ${row.wanted}` : ''}` : isParked(row) ? `${BOOKING_WORDS.postponed} · was ${whenWords(row)}` : `${whenWords(row)} · ${durationLabel(row.duration_mins)}`;
+export const bookedBy = row => row.created_by_name ? `Booked by ${row.created_by_name}` : '';
+// A booking card on the board: its time line, the would-suit note and the foot.
+export const cardWhen = row => isRequest(row) ? `${NO_TIME} · ${durationLabel(row.duration_mins)}` : isParked(row) ? `Was ${whenWords(row)}` : `${whenWords(row)} · ${durationLabel(row.duration_mins)}`;
+export const wouldSuit = row => isRequest(row) && row.wanted ? `Would suit: ${row.wanted}` : '';
+export const cardFoot = (row, showWho) => [row.type_name, showWho && row.employee_name, (row.people || []).length > 0 && `+${row.people.length}`, row.created_by !== row.employee_id && row.created_by_name && `by ${row.created_by_name}`].filter(Boolean).join(' · ');
+export const cardTags = row => [hasVisit(row) && 'Written up', row.status === 'done' && row.done_how === 'time' && 'Time recorded'].filter(Boolean);
+export const LANE_HINTS = { requested: 'Nothing waiting for a time.', scheduled: 'Nothing booked.', postponed: 'Nothing postponed.', done: 'Nothing done in the last 30 days.', cancelled: 'Nothing cancelled in the last 30 days.' };
+// A list row's second line: who (when more than one person), then where.
+export const rowMain = (row, showWho) => [showWho && row.employee_name, bookingMeta(row)].filter(Boolean).join(' · ');
+// A week as words ("Mon 7 Dec to Sun 13 Dec") and a day's.
+export const weekRange = days => `${dayWords(days[0])} to ${dayWords(days[6])}`;
+export const POSTPONED_LIST = `${BOOKING_WORDS.postponed}: waiting for a new time`;
+export const waitingForTime = n => `${n} waiting for a time`;
+// What the screen says when nobody takes bookings yet, and what it says about itself.
+export const NOBODY_TAKES = 'Nobody takes bookings yet. Set Takes bookings to Yes on an access level (Settings → Access levels) and the people on it can be booked.';
+export const screenSub = canBookOthers => canBookOthers ? 'Book someone for a time and how long it takes. They are told, and can move it, postpone it or cancel it.' : 'The bookings made for you. Move one, postpone it or cancel it and whoever booked it is told.';
+export const BOARD_HINT = { phone: 'Press Move to on a card to postpone it, finish it, cancel it or give it a time.', computer: 'Drag a card to another column to give it a time, postpone it, finish it or cancel it. Open a card to write up the visit.' };
+export const weekHint = canBookOthers => canBookOthers ? 'Click a free time to book. Drag a booking to move it, or its bottom edge to change how long it takes.' : 'Drag a booking to move it, or its bottom edge to change how long it takes. Open it to postpone it.';
+export const GONE = 'That booking is no longer there.';
+// The screen's view of its rows: whose bookings are shown (`who` is the picked person, '' for everyone), how many requests wait, and the person picked when only one can be.
+export const pickedPerson = ({ people, me, canBookOthers, who }) => people.length > 1 ? who : (people[0]?.id === me && !canBookOthers ? me : '');
+export const rowsFor = (rows, picked) => (rows || []).filter(r => !picked || r.employee_id === picked);
+export const toScheduleCount = rows => (rows || []).filter(isRequest).length;
+// Whether a booking can be dragged on the calendar: it is booked and its person may move it.
+export const movableOnCalendar = (row, me, access) => bookingActions(row, me, access).move && row.status === 'booked';
+// ---- Booked today on Home ----
+// The day's bookings for the booked person, and for those attending: what is on the calendar that day or has something waiting or refused in the outbox. `entries` is this session's outbox.
+export function homeRows(feedRows, entries, me, today) {
+  return applyQueued(feedRows, entries).filter(r => (r.employee_id === me || isAttending(r, me)) && startDate(r) === today && (onCalendar(r) || r.waiting || r.failed))
+    .sort((a, b) => (a.status !== 'booked') - (b.status !== 'booked') || a.starts_at.localeCompare(b.starts_at));
+}
+// Home keeps to what is done on the day: changing, cancelling and booking again are on the booking itself.
+export const homeActs = acts => ({ ...acts, edit: false, cancel: false, reopen: false });
+export const attendingNote = row => `You are attending with ${row.employee_name || 'them'}. It is theirs to move or finish.`;
+export const homeHint = row => row.job_id ? 'Your time on this job today marks it done.' : `${BOOKING_WORDS.noJob}: mark it done when you have finished.`;
+export const openVisitLabel = row => hasVisit(row) ? 'Open: visit notes written' : `Open and write ${BOOKING_WORDS.visit.toLowerCase()}`;
+export const WAITING_TO_SEND = 'Waiting to send';
+export const notSentWords = failed => ({ lead: 'Not sent: ', body: failed, tail: ' See the list at the top of Home to try again or discard it.' });
+// ---- the visit notes ----
+export const visitHint = queued => queued ? 'Whoever booked it, and the job’s project manager, can read this. With no signal the notes are kept and sent later; photos need signal.' : 'Whoever booked it, and the job’s project manager, can read this.';
+export const visitChanged = (row, notes, files) => notes !== (row.visit_notes || '') || files.map(f => f.key).join() !== (row.visit_files || []).map(f => f.key).join();
+export const visitBody = (notes, files) => ({ visit_notes: notes, visit_files: files.map(f => ({ key: f.key, name: f.name })) });
+export const VISIT_SAVED = 'Visit notes saved';
+// ---- the types editor ----
+export const typesStart = types => (types || []).filter(t => t.active).map(t => ({ id: t.id, name: t.name, colour: t.colour, default_mins: t.default_mins }));
+export const typeNew = list => ({ id: null, name: '', colour: TYPE_COLOURS[list.length % TYPE_COLOURS.length], default_mins: DEFAULT_MINS });
+export const TYPES_SAVED = 'Booking types saved';

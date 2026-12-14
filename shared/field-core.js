@@ -1878,3 +1878,57 @@ export function linkToHash(link) {
   p = legacy[p] || p.replace(/^(onboarding|offboarding)\/.+$/, '$1');
   return `#/${p || 'dashboard'}`;
 }
+
+// ---- work history (My week > History; GET /work-history/mine) ----
+// The ranges the History tab offers: a number of days back from this week's Monday, or a fixed first day.
+export const HISTORY_RANGES = [
+  { value: '8w', label: '8 weeks', days: 7 * 8 },
+  { value: '3m', label: '3 months', days: 91 },
+  { value: '6m', label: '6 months', days: 182 },
+  { value: 'all', label: 'Since July 2025', from: '2025-07-01' },
+];
+export const HISTORY_DEFAULT_RANGE = '8w';
+// The `from` date to ask the route for: a range's fixed first day, else the Monday that many whole weeks back from today's.
+export function historyFrom(range, today) {
+  const r = HISTORY_RANGES.find(x => x.value === range) || HISTORY_RANGES[0];
+  return r.from || addDaysYmd(mondayOf(today), -(r.days - 7));
+}
+// Minutes as the history says them: 90 → '1.5h'.
+export const historyHours = mins => `${(mins / 60).toFixed(1)}h`;
+// What a block (a row of the route's `blocks`) counts as: job time, other activities, or leave.
+export const historyBucket = b => b.kind === 'job' ? 'job' : b.kind === 'activity' ? 'other' : 'leave';
+// The blocks of the route's answer as weeks, newest first, each { week: its Monday, job, other, leave (minutes), days: [[date, blocks]] with the days oldest first }.
+export function historyWeeks(blocks) {
+  const byWeek = new Map();
+  for (const b of blocks || []) {
+    const wk = mondayOf(b.work_date);
+    if (!byWeek.has(wk)) byWeek.set(wk, { week: wk, job: 0, other: 0, leave: 0, byDay: new Map() });
+    const w = byWeek.get(wk);
+    w[historyBucket(b)] += b.mins;
+    if (!w.byDay.has(b.work_date)) w.byDay.set(b.work_date, []);
+    w.byDay.get(b.work_date).push(b);
+  }
+  return [...byWeek.values()].sort((a, b) => b.week.localeCompare(a.week))
+    .map(({ byDay, ...w }) => ({ ...w, days: [...byDay].sort(([a], [b]) => a.localeCompare(b)) }));
+}
+// The sum over the weeks: { job, other, leave } in minutes.
+export const historyTotals = weeks => weeks.reduce((t, w) => ({ job: t.job + w.job, other: t.other + w.other, leave: t.leave + w.leave }), { job: 0, other: 0, leave: 0 });
+// Hours worked is job time plus other activities; leave is shown beside it, never inside it.
+export const historyWorkedMins = t => t.job + t.other;
+// A day's worked minutes: every block but leave.
+export const historyDayMins = blocks => blocks.filter(b => b.kind !== 'leave_activity').reduce((n, b) => n + b.mins, 0);
+export const HISTORY_EMPTY = 'No hours in this range yet — time logged here, or on simPRO schedules, shows up once it’s synced.';
+// The tag a block carries beside its label ([words, tone]); only an activity and leave have one.
+export const HISTORY_KIND_PILL = { activity: ['Other', 'neutral'], leave_activity: ['Leave', 'info'] };
+export const historyKindPill = b => HISTORY_KIND_PILL[b.kind] || null;
+// Where a block's time came from: the app's own timesheets, or a simPRO schedule. → { label, tone }
+export const historySourcePill = b => b.source === 'app' ? { label: 'App', tone: 'info' } : { label: 'simPRO', tone: 'muted' };
+// A block row: its times, the job it was on (the number only when the label is not just that), the label and detail, and its minutes.
+// companyWords is the company in front of the number ('' when there is only one), so the caller says it.
+export const historyTimes = b => b.start_time && b.end_time ? `${b.start_time}–${b.end_time}` : '—';
+export const historyJobTag = (b, companyWords = '') => b.job_id && b.label !== `Job ${b.job_id}` ? `${companyWords}#${b.job_id} ` : '';
+export const historyDetail = b => b.detail ? ` · ${b.detail}` : '';
+export const historyEarliestText = earliest => `History from ${earliest}`;
+export const historyWeeksWith = n => `${plural(n, 'week')} with time`;
+export const historyDaysToggle = (open, n) => open ? 'Hide' : plural(n, 'day');
+export const HISTORY_OTHER_SUB = 'Training, toolbox and the like';

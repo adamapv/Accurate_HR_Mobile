@@ -14,7 +14,8 @@ import { useOutbox } from '@/lib/use-outbox';
 import { fmtDate, fmtTime, localToday, parseDay } from '@/lib/dates';
 import { ChooseField } from '@/pickers';
 import { WeekHoursCard } from '@/week-parts';
-import { Body, Button, Card, Field, Figures, List, Notice, Panes, Pill, Problem, Row, Screen, Title, type Figure } from '@/ui';
+import { WorkHistory } from '@/work-history';
+import { Body, Button, Card, Choice, Field, Figures, List, Notice, Panes, Pill, Problem, Row, Screen, Title, type Figure } from '@/ui';
 
 type Period = { id: string; period_start: string; period_end: string; label: string | null };
 type WeekCard = { id: string; work_date: string; clock_on: string; clock_off: string | null; job_label: string | null; activity_label: string | null; notes: string | null; lunch?: number | boolean; carry_in?: boolean; pending?: boolean; splits?: unknown[] };
@@ -28,6 +29,13 @@ const dayName = (iso: string) => parseDay(iso).toLocaleDateString('en-AU', { wee
 const STATUS: Record<string, string> = { submitted: 'Sent for approval', approved: 'Approved', rejected: 'Sent back' };
 
 export default function WeekTab() {
+  const [tab, setTab] = useState<'week' | 'history'>('week');
+  const switcher = <Choice options={[{ key: 'week', label: 'This week' }, { key: 'history', label: 'History' }]} value={tab} onChange={setTab} />;
+  if (tab === 'history') return <Screen><Title>My week</Title>{switcher}<WorkHistory /></Screen>;
+  return <ThisWeek switcher={switcher} />;
+}
+
+function ThisWeek({ switcher }: { switcher: React.ReactNode }) {
   const { state, api, changed } = useSession();
   const today = localToday();
   const [periodId, setPeriodId] = useState('');
@@ -90,6 +98,7 @@ export default function WeekTab() {
   return (
     <Screen panes>
       <Title>My week</Title>
+      {switcher}
       <Body tone="muted">{fmtDate(period.period_start)} – {fmtDate(period.period_end)}{wk.status ? ` · ${weekPillLabel(wk) || STATUS[wk.status] || wk.status}` : ''}</Body>
       {(periods.data?.rows.length || 0) > 1 && (
         <ChooseField<Period> label="Pay period" placeholder="Choose the week" value={periodLabel(period, fmtDate) as string}
