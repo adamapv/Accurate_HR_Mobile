@@ -3,10 +3,12 @@
 // the shelf has to be live for the last one to go to one person). What a line is called, what makes a take, and which items can be taken are the web Field view's own rules
 // (shared/uniform-core.js). Whether a take is inside an item's rules is the Worker's to say: when it is not, it refuses with the words to show (a 409 that says to ask instead), and
 // the app shows them as they are rather than working the item's rules out for itself. Only routes and fields in AccurateHR's mobile contract are used (the requests list, asking for
-// uniform, taking a request back and confirming receipt are not in it yet, so they stay on the website).
-import { cleanTake, isSelfServe, isStocked, lineLabel, MAX_REQUEST_LINES, MAX_REQUEST_QTY, waitingFor } from '../../shared/uniform-core.js';
+// uniform, the person's own requests, taking a request back and confirming receipt are in it now, from 14 Dec 2026). Whether a request is inside an item's rules is the Worker's to say as well:
+// it answers 409 with the words, and the person says why and sends it again for their manager to decide.
+import { canCancelRequest, cleanRequest, confirmDraft, confirmProblem, cleanTake, isSelfServe, isStocked, lineLabel, MAX_REQUEST_LINES, MAX_REQUEST_QTY, reasonWords, REQUEST_REASONS, REQUEST_STAGE_TONE, REQUEST_STAGE_WORDS, LINE_STATE_TONE, LINE_STATE_WORDS, waitingFor } from '../../shared/uniform-core.js';
 
-export const UNIFORM_PATHS = { person: '/uniforms/person', shop: '/uniforms/shop', take: '/uniforms/take' } as const;
+export const UNIFORM_PATHS = { person: '/uniforms/person', shop: '/uniforms/shop', take: '/uniforms/take', requests: '/uniforms/requests',
+  cancel: (id: string) => `/uniforms/requests/${encodeURIComponent(id)}/cancel`, confirm: (id: string) => `/uniforms/issues/${encodeURIComponent(id)}/confirm` } as const;
 export { MAX_REQUEST_LINES, MAX_REQUEST_QTY };
 
 export type Line = { variant_id?: string; qty: number; colour: string | null; size: string | null; item_id?: string; item_name: string; picture?: string | null };
@@ -19,7 +21,7 @@ export type Shop = { person: unknown; items: Item[]; used_by_item: Record<string
 // The image of an item: the Worker sends it only to someone it is offered to, with the person's own session (the Image is given the Bearer header).
 export const pictureUri = (base: string, item: string, version: string): string => `${base.replace(/\/+$/, '')}/api/hr/uniforms/picture?item=${encodeURIComponent(item)}&v=${encodeURIComponent(version)}`;
 
-// What was issued to the person and not yet confirmed by them (a take from the stockroom is confirmed already). Confirming is done on the website.
+// What was issued to the person and not yet confirmed by them (a take from the stockroom is confirmed already).
 export const waiting = (issues: Issue[] | undefined): Issue[] => waitingFor(issues || []) as Issue[];
 // A line in words: "2 × Polo shirt · Orange · L".
 export const lineWords = (l: Line): string => `${l.qty} × ${lineLabel(l) as string}`;
@@ -60,6 +62,37 @@ export function takeBody(lines: TakeLine[], options: TakeOption[], ref: string):
   if (said.error) return { error: said.error.charAt(0).toUpperCase() + said.error.slice(1) + (/[.!?]$/.test(said.error) ? '' : '.') };
   return { body };
 }
-// When the Worker refuses a take it says to ask for it instead; asking is not in the app yet, so the screen says where it is done.
-export const ASK_ON_WEBSITE = 'Asking for uniform is done on the AccurateHR website for now.';
+// When the Worker refuses a take it says to ask for it instead, and the screen offers Ask for uniform.
 export const saysAsk = (message: string | undefined): boolean => /ask for (it|them) instead/i.test(message || '');
+
+// ---- asking for uniform, and the person's own requests ----
+export type RequestLine = { id: string; variant_id: string; qty: number; qty_issued: number; item_name: string; colour: string | null; size: string | null; stocked: number | boolean; state: string | null };
+export type MyRequest = { id: string; status: string; reason: string; note: string | null; exception_reasons: string[]; exception_note: string | null; decided_by_name: string | null; decided_at: string | null; decision_note: string | null; created_at: string; lines: RequestLine[]; stage: string };
+export { REQUEST_REASONS };
+// A colour and size that can be asked for: anything offered to the person, with the ones not on the shelf now marked as ordered for them once approved.
+export type AskOption = { variant_id: string; item_id: string; item_name: string; label: string; none: boolean; picture: string | null };
+export function askOptions(shop: Shop | undefined): AskOption[] {
+  return (shop?.items || []).flatMap(i => (i.variants || []).map(v => {
+    const none = !(isStocked(i) as boolean) || (v.available as unknown) === false;
+    return { variant_id: v.id, item_id: i.id, item_name: i.name, label: `${lineLabel({ item_name: i.name, colour: v.colour, size: v.size }) as string}${none ? ' · to be ordered' : ''}`, none, picture: i.picture };
+  }));
+}
+// What to send to ask, or why not (in words to show). `why` is the person's own words for something outside an item's rules: the Worker asks for them with a 409, and they go with the next send.
+export function askBody(reason: string, lines: TakeLine[], note: string, why: string, ref: string): { body: { reason: string; note: string; exception_note: string; lines: { variant_id: string; qty: number }[]; client_ref: string } } | { error: string } {
+  const chosen = chosenLines(lines);
+  const body = { reason, note: note.trim(), exception_note: why.trim(), lines: chosen, client_ref: ref };
+  const said = cleanRequest(body) as { error?: string };
+  if (said.error) return { error: said.error.charAt(0).toUpperCase() + said.error.slice(1) + (/[.!?]$/.test(said.error) ? '' : '.') };
+  return { body };
+}
+export const outsideRules = (message: string | undefined): boolean => /outside the item/i.test(message || '');
+export const askedWords = (r: MyRequest): string => `${reasonWords(r.reason) as string}${r.note ? `: ${r.note}` : ''}`;
+export const stageWords = (r: MyRequest): string => (REQUEST_STAGE_WORDS as Record<string, string>)[r.stage] || r.stage;
+export const stageTone = (r: MyRequest): string => (REQUEST_STAGE_TONE as Record<string, string>)[r.stage] || 'neutral';
+export const lineStateWords = (l: RequestLine): string => (LINE_STATE_WORDS as Record<string, string>)[l.state || ''] || '';
+export const lineStateTone = (l: RequestLine): string => (LINE_STATE_TONE as Record<string, string>)[l.state || ''] || 'neutral';
+export const mayCancel = (r: MyRequest): boolean => canCancelRequest(r) as boolean;
+export const requestLineWords = (l: RequestLine): string => `${l.qty} × ${lineLabel(l) as string}`;
+// Confirming receipt: the full name typed, and what is sent.
+export const confirmWhy = (name: string): string => confirmProblem(name) as string;
+export const confirmBody = (name: string, ref: string): { signature_name: string; client_ref?: string } => confirmDraft(name, ref) as { signature_name: string; client_ref?: string };

@@ -3,7 +3,7 @@
 import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { can } from '@shared/access.js';
-import { emailIsOn, emailSwitch, notesRow, notifUnread } from '@shared/field-core.js';
+import { WHOLE_DAY_WORDS, emailIsOn, emailSwitch, notesRow, notifUnread } from '@shared/field-core.js';
 import { useState } from 'react';
 import { useSession } from '@/lib/session';
 import { API_URL, APP_BUILD, APP_ENV } from '@/lib/config';
@@ -62,6 +62,7 @@ export default function More() {
       <Heading>My work</Heading>
       <List>
         <Row icon="notifications-outline" tint="blue" title="Notifications" sub={unreadNotes ? `${unreadNotes} unread` : 'Leave decisions, approvals and tasks'} right={unreadNotes ? <Pill tone="info">{String(unreadNotes)}</Pill> : undefined} onPress={() => router.push('/notifications')} />
+        {can(me.access, 'schedule_day') && <Row icon="people-outline" tint="teal" title={WHOLE_DAY_WORDS.title as string} sub="Where everyone is working today" onPress={() => router.push('/whole-day')} />}
         {can(me.access, 'chat') && <Row icon="chatbubbles-outline" tint="violet" title="Chat" sub="Message the office and your crew" onPress={() => router.push('/chats')} />}
         {can(me.access, 'purchase_orders') && <Row icon="receipt-outline" tint="violet" title="Purchase orders" sub="Raise one, and see yours" onPress={() => router.push('/pos')} />}
         {can(me.access, 'truck_requests') && <Row icon="car-outline" tint="amber" title="Truck requests" sub="Ask for a truck and see your requests" onPress={() => router.push('/truck-requests')} />}
