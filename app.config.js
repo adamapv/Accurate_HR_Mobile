@@ -23,6 +23,11 @@ const EAS_OWNER = 'adsymacks-team';
 // Worker serves once its IOS_APP_ID and ANDROID_APP_CERTS settings are in, and the iPhone build needs the Associated Domains capability on the app's id.
 const tagLinks = process.env.SITE_TAG_LINKS === '1';
 const appHost = staging ? 'staging.accuratehr.co' : 'app.accuratehr.co';
+// The lock-screen clock card (a Live Activity) is in an iPhone build only when it is asked for (IOS_LOCK_CLOCK=1, or "lockClock" in build-info.json, which
+// the iPhone workflows write): it adds a second small target to the app, with its own bundle id and an app group that the Apple account has to sign,
+// so every other build is exactly as it was.
+const lockClock = process.env.IOS_LOCK_CLOCK === '1' || info.lockClock === true;
+const iosId = staging ? 'co.accuratehr.app.staging' : 'co.accuratehr.app';
 const hasPush = !staging && fs.existsSync(path.join(__dirname, 'google-services.json'));
 
 module.exports = {
@@ -36,7 +41,7 @@ module.exports = {
     scheme: staging ? 'accuratehr-staging' : 'accuratehr',
     userInterfaceStyle: 'dark',
     backgroundColor: '#0A0A12',
-    ios: { bundleIdentifier: staging ? 'co.accuratehr.app.staging' : 'co.accuratehr.app', supportsTablet: true, buildNumber: String(build || 1),
+    ios: { bundleIdentifier: iosId, supportsTablet: true, buildNumber: String(build || 1),
       // The app uses only the phone's own encryption (HTTPS), which Apple treats as exempt; this answers its export question for every upload.
       config: { usesNonExemptEncryption: false },
       ...(tagLinks ? { associatedDomains: [`applinks:${appHost}`] } : {}),
@@ -64,8 +69,9 @@ module.exports = {
       ['expo-notifications', { color: '#5468FF', enableBackgroundRemoteNotifications: false }],
       // The fall gauge reads only which way is down (the accelerometer), which needs no permission; the motion and fitness permission is left out on purpose.
       ['expo-sensors', { motionPermission: false }],
+      ...(lockClock ? [['expo-widgets', { bundleIdentifier: `${iosId}.ExpoWidgetsTarget`, groupIdentifier: `group.${iosId}`, widgets: [] }]] : []),
       ['expo-splash-screen', { backgroundColor: '#0A0A12', image: './assets/images/splash-icon.png', imageWidth: 120 }],
     ],
-    extra: { push: hasPush, pushIos: process.env.IOS_PUSH === '1', apiUrl: staging ? 'https://staging.accuratehr.co' : 'https://app.accuratehr.co', env: staging ? 'staging' : 'production', build, commit, ...(EAS_PROJECT_ID ? { eas: { projectId: EAS_PROJECT_ID } } : {}) },
+    extra: { push: hasPush, pushIos: process.env.IOS_PUSH === '1', lockClock, apiUrl: staging ? 'https://staging.accuratehr.co' : 'https://app.accuratehr.co', env: staging ? 'staging' : 'production', build, commit, ...(EAS_PROJECT_ID ? { eas: { projectId: EAS_PROJECT_ID } } : {}) },
   },
 };
