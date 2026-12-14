@@ -70,6 +70,8 @@ No iPhone or Mac to hand: the **iPhone simulator** workflow (Actions tab) builds
 
 Not yet on iPhone: notifications from the Worker. The app side is written (`src/lib/push.ts`) but off; it switches on in a build made with `IOS_PUSH=1` once the Worker sends through Apple's push service and takes `platform: "ios"`. Everything else is the same code as Android, but none of it has been tried on an iPhone yet.
 
+Site tags: a phone tapped on a sticker at a site opens the app on that job (`src/app/tag/[id].tsx`). Every build opens `accuratehr://tag/<id>`. A build made with `SITE_TAG_LINKS=1` also claims the tag's web address (`https://<the app's address>/tag/<id>`), which is what a sticker holds: make one only once the Worker's `IOS_APP_ID` and `ANDROID_APP_CERTS` settings are in (Apple and Android check the claim against a file the Worker serves) and the app's id has the Associated Domains capability. Until then a tap opens the Field view in the phone's browser. Not yet tried on a real phone.
+
 ## Working on it
 
 ```bash

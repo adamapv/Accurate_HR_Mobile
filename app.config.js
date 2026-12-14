@@ -18,6 +18,11 @@ const EAS_OWNER = 'adsymacks-team';
 // Push notifications need Firebase's file, and the file names one app (co.accuratehr.app), so only the production build takes it: the staging app has another package name,
 // and a build whose package the file does not name fails. Kept out of the repo (it is public): the Android build workflow writes it from a secret, and a phone's own copy may
 // sit beside this file.
+// Site tags: a phone tapped on a sticker opens the app at its job. The app always opens accuratehr://tag/<id>; it claims the web address
+// (https://<the app's address>/tag/<id>) only in a build made with SITE_TAG_LINKS=1, because Apple and Android each check the claim against a file the
+// Worker serves once its IOS_APP_ID and ANDROID_APP_CERTS settings are in, and the iPhone build needs the Associated Domains capability on the app's id.
+const tagLinks = process.env.SITE_TAG_LINKS === '1';
+const appHost = staging ? 'staging.accuratehr.co' : 'app.accuratehr.co';
 const hasPush = !staging && fs.existsSync(path.join(__dirname, 'google-services.json'));
 
 module.exports = {
@@ -34,6 +39,7 @@ module.exports = {
     ios: { bundleIdentifier: staging ? 'co.accuratehr.app.staging' : 'co.accuratehr.app', supportsTablet: true, buildNumber: String(build || 1),
       // The app uses only the phone's own encryption (HTTPS), which Apple treats as exempt; this answers its export question for every upload.
       config: { usesNonExemptEncryption: false },
+      ...(tagLinks ? { associatedDomains: [`applinks:${appHost}`] } : {}),
       // An iPad runs the app as itself, in any direction (Apple expects that for multitasking); a phone stays upright (orientation above). The app is one centred column either way.
       infoPlist: { 'UISupportedInterfaceOrientations~ipad': ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationPortraitUpsideDown', 'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight'] } },
     android: {
@@ -41,6 +47,7 @@ module.exports = {
       versionCode: build || 1,
       // The push service's own file (Firebase): notifications from the Worker reach the phone only in a build that has it.
       ...(hasPush ? { googleServicesFile: './google-services.json' } : {}),
+      ...(tagLinks ? { intentFilters: [{ action: 'VIEW', autoVerify: true, data: [{ scheme: 'https', host: appHost, pathPrefix: '/tag/' }], category: ['BROWSABLE', 'DEFAULT'] }] } : {}),
       adaptiveIcon: { backgroundColor: '#3DA9E6', foregroundImage: './assets/images/android-icon-foreground.png' },
     },
     plugins: [

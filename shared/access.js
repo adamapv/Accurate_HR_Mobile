@@ -217,6 +217,11 @@ export const AREAS = [
   // shows the tools to a level that has it; the browser has none. A new area, so it ships switched off (heldBack): only the Owner level has it until a level is given it.
   { key: 'site_tools', label: 'Site tools', group: 'Operations', scopes: COMPANY, actions: [], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'Tools in the phone app that use the phone itself, such as the Fall gauge, which reads a pipe’s fall with the phone laid along it. They are a quick check and keep nothing.' },
+  // Site tags (14 Dec 2026): a link the office makes for a job and writes onto an NFC sticker at the site. A phone tapped on it opens the app on that job, ready to Start through
+  // the usual safety checks, and the card keeps which tag it came from. A company-wide yes or no: Yes is using a tag (a tapped tag opens for them); Can change is making tags and
+  // taking them out of use. A new area, so it ships switched off (heldBack): only the Owner level has it until a level is given it.
+  { key: 'site_tags', label: 'Site tags', group: 'Operations', scopes: COMPANY, actions: [EDIT], live: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'Stickers at a site that open the app on that job when a phone is tapped on one, ready to Start. Yes is using them; Can change is making a tag for a job and taking one out of use.' },
   // Deleting: who may delete what was made by mistake or to test (a contract, a person, a leave request...). The app asks first, and never deletes what has
   // been signed or sent to simPRO, Xero or a pay run: those are only archived. Company-wide, like Company setup; it starts with admins and owners only.
   { key: 'records_delete', label: 'Delete records', group: 'Admin', scopes: COMPANY, actions: [], live: true,
@@ -304,6 +309,8 @@ const DEFAULTS = {
   job_reports: heldBack(G('all')),
   // New (14 Dec 2026), so it ships switched off: the Owner level has the phone app's site tools, and turns them on for the levels that should.
   site_tools: heldBack(G('all')),
+  // New (14 Dec 2026), so it ships switched off: the Owner level makes and uses site tags, and turns them on for the levels that should.
+  site_tags: heldBack(G('all', 'edit')),
   // New capabilities (20 Nov 2026): from Manager up, everyone's bookings and booking others; nobody takes bookings until a level says so.
   bookings: rolesGrant(NONE, G('all', 'edit'), G('all', 'edit')),
   takes_bookings: rolesGrant(NONE, NONE, NONE),
