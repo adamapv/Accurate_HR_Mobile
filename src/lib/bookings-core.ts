@@ -1,8 +1,8 @@
 // What Home's "Booked today" reads and sends, with nothing from React Native in it so scripts/test-bookings.mjs can run it in Node.
 // A booking is one person booked for a start time and a length, often at a job. The person reads their own day from GET /bookings/mine, and Mark done is written through the
 // outbox (shared/offline-queue.js) so it waits on the phone with no signal and is sent once. Which bookings make the day, what each one may do, and how it is worded are the web
-// Field view's own rules (shared/booking-core.js); this file only wires them to the phone's reads and outbox. Postpone, Move and the visit notes are not here: their routes are not
-// in AccurateHR's mobile contract (scripts/test-mobile-contract.mjs lists the day's read and Mark done), and the app only uses what the contract lists.
+// Field view's own rules (shared/booking-core.js); this file only wires them to the phone's reads and outbox. Postpone, Move and the visit notes are not on Home's card: the Bookings screen
+// (src/app/bookings.tsx) has them, using the routes AccurateHR's mobile contract lists.
 import { applyQueued, bookingActions, isAttending, onCalendar, queuedDraft, startDate } from '../../shared/booking-core.js';
 import type { Draft, Entry } from './offline-core';
 

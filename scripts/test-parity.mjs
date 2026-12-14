@@ -11,6 +11,7 @@ const SCREENS = {
   '../src/news.tsx': ['/announcements', '/announcements/read'],
   '../src/work-history.tsx': ['/work-history/mine'],
   '../src/app/calendar.tsx': ['/calendar'],
+  '../src/app/bookings.tsx': ['/bookings', '/bookings/', '/bookings/board', '/bookings/clashes', '/booking-types'],
 };
 const routesIn = src => [...new Set([...src.matchAll(/['"`](\/[a-z][a-z0-9/-]*)/g)].map(m => m[1]).filter(p => !/^\/(job-card|day-review|week|day|schedule|approvals|onboarding|chats?|more|leave|uniforms|whole-day)$/.test(p)))];
 
