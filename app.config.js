@@ -27,6 +27,10 @@ const appHost = staging ? 'staging.accuratehr.co' : 'app.accuratehr.co';
 // the iPhone workflows write): it adds a second small target to the app, with its own bundle id and an app group that the Apple account has to sign,
 // so every other build is exactly as it was.
 const lockClock = process.env.IOS_LOCK_CLOCK === '1' || info.lockClock === true;
+// Siri, Spotlight and the Action button ("clock on", "raise a PO", "report a hazard"): a little Swift put into the iPhone app by plugins/siri-shortcuts.js,
+// only in a build that asks for it (IOS_SIRI=1, or "siri" in build-info.json, which the iPhone workflows write). Each shortcut only opens a screen.
+const siri = process.env.IOS_SIRI === '1' || info.siri === true;
+const scheme = staging ? 'accuratehr-staging' : 'accuratehr';
 const iosId = staging ? 'co.accuratehr.app.staging' : 'co.accuratehr.app';
 const hasPush = !staging && fs.existsSync(path.join(__dirname, 'google-services.json'));
 
@@ -38,7 +42,7 @@ module.exports = {
     version: require('./package.json').version,
     orientation: 'portrait',
     icon: './assets/images/icon.png',
-    scheme: staging ? 'accuratehr-staging' : 'accuratehr',
+    scheme,
     userInterfaceStyle: 'dark',
     backgroundColor: '#0A0A12',
     ios: { bundleIdentifier: iosId, supportsTablet: true, buildNumber: String(build || 1),
@@ -70,6 +74,8 @@ module.exports = {
       // The fall gauge reads only which way is down (the accelerometer), which needs no permission; the motion and fitness permission is left out on purpose.
       ['expo-sensors', { motionPermission: false }],
       ...(lockClock ? [['expo-widgets', { bundleIdentifier: `${iosId}.ExpoWidgetsTarget`, groupIdentifier: `group.${iosId}`, widgets: [] }]] : []),
+      // "AccurateHR" is said aloud as two words, so Siri is given it that way as well.
+      ...(siri ? [['./plugins/siri-shortcuts', { scheme, spoken: ['Accurate HR'] }]] : []),
       ['expo-splash-screen', { backgroundColor: '#0A0A12', image: './assets/images/splash-icon.png', imageWidth: 120 }],
     ],
     extra: { push: hasPush, pushIos: process.env.IOS_PUSH === '1', lockClock, apiUrl: staging ? 'https://staging.accuratehr.co' : 'https://app.accuratehr.co', env: staging ? 'staging' : 'production', build, commit, ...(EAS_PROJECT_ID ? { eas: { projectId: EAS_PROJECT_ID } } : {}) },
