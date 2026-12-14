@@ -3,8 +3,9 @@
 import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
 import { can } from '@shared/access.js';
-import { WHOLE_DAY_WORDS, emailIsOn, emailSwitch, notesRow, notifUnread } from '@shared/field-core.js';
-import { useState } from 'react';
+import { WHOLE_DAY_WORDS, emailIsOn, emailSwitch, notesRow, notifUnread, pushNote, pushSwitch } from '@shared/field-core.js';
+import { pushState, setPush, type PushState } from '@/lib/push';
+import { useEffect, useState } from 'react';
 import { useSession } from '@/lib/session';
 import { API_URL, APP_BUILD, APP_ENV } from '@/lib/config';
 import { useOutbox } from '@/lib/use-outbox';
@@ -23,6 +24,8 @@ export default function More() {
   const [crash, setCrash] = useState(() => lastCrash());
   const [said, setSaid] = useState('');
   const [problem, setProblem] = useState('');
+  const [push, setPushState] = useState<PushState>('checking');
+  useEffect(() => { void pushState().then(setPushState); }, []);
   const waiting = useOutbox().filter(e => e.status === 'pending').length;
   if (state.status !== 'signedIn') return null;
   const me = state.me;
@@ -31,6 +34,12 @@ export default function More() {
   const toggleEmail = async () => {
     setProblem(''); setSaid('');
     try { await api('/me/preferences', { method: 'PUT', body: emailSw.draft }); await refreshMe(); setSaid(emailSw.said); }
+    catch (e) { setProblem(e instanceof Error ? e.message : 'Something went wrong. Try again.'); }
+  };
+  const pushOn = push === 'subscribed', pushSw = pushSwitch(pushOn) as { label: string; said: string };
+  const togglePush = async () => {
+    setProblem(''); setSaid('');
+    try { await setPush(api, !pushOn); setPushState(await pushState()); setSaid(pushSw.said); }
     catch (e) { setProblem(e instanceof Error ? e.message : 'Something went wrong. Try again.'); }
   };
   const unreadNotes = notifUnread(notes.data) as number;
@@ -96,6 +105,9 @@ export default function More() {
 
       <Heading>This phone and you</Heading>
       <List>
+        {(push === 'subscribed' || push === 'unsubscribed') && <Row icon="notifications-outline" tint="amber" title={pushSw.label} sub={pushOn ? 'On' : 'Off'} onPress={() => { void togglePush(); }} />}
+        {push === 'unconfigured' && <Row icon="notifications-off-outline" tint="slate" title={(pushNote('unconfigured', false) as { label: string }).label} sub="This build can’t send them yet. The bell still shows everything." />}
+        {push === 'denied' && <Row icon="notifications-off-outline" tint="slate" title="Notifications are blocked on this phone" sub="Allow them for AccurateHR in your phone’s Settings, under Notifications." />}
         {!!me.email_configured && !!me.employee.email && <Row icon="mail-outline" tint="violet" title={emailSw.label} sub={emailOn ? `On, to ${me.employee.email}` : 'Off'} onPress={() => { void toggleEmail(); }} />}
         <Row icon="sunny-outline" tint="teal" title={noteRow.label} sub={noteRow.sub} onPress={() => router.push('/morning-note')} />
         <Row icon="contrast-outline" tint="blue" title="Display & reading" sub="Sunlight mode, softer colours, calmer screen" onPress={() => router.push('/display')} />

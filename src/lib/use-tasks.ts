@@ -18,11 +18,11 @@ export function useTasks(today: string) {
   const day = useMemo<TaskDay | null>(() => (driver && read.data ? taskView(read.data.rows, queued, today) : null), [driver, read.data, queued, today]);
   const { reload } = read;
   // true when the tap was taken: sent, or kept on the phone to be sent when there is signal. A refusal is put in `problem`.
-  const send = useCallback(async (row: Task, action: TaskAction): Promise<boolean> => {
+  const send = useCallback(async (row: Task, action: TaskAction, body: Record<string, unknown> = {}): Promise<boolean> => {
     setProblem(''); setBusy(row.id);
     let taken = false;
     try {
-      const r = await offline.submit(taskDraft(row, action));
+      const r = await offline.submit(taskDraft(row, action, body));
       if (r.outcome === 'sent') await reload();
       feel.saved();
       taken = true;

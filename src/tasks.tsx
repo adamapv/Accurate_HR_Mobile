@@ -5,12 +5,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Linking, StyleSheet, Text, View } from 'react-native';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { dayWords, isLate, jobWords, laterWords, placeLines, progressWords, routeWords, TASK_WORDS, taskTitle } from '@shared/task-core.js';
+import { CANT_NOTE_MAX, CANT_REASONS, cantWords, cleanCant, dayWords, hasNote, isLate, jobWords, laterWords, placeLines, progressWords, routeWords, TASK_WORDS, taskTitle } from '@shared/task-core.js';
+import { NotePanel } from '@/task-note';
 import { feel } from '@/lib/haptics';
 import { LOCK_MS, TASK_SIZES, UNDO_MS, type TaskRow } from '@/lib/tasks-core';
 import { useTasks } from '@/lib/use-tasks';
 import { radius, space, useTheme } from '@/theme';
-import { Body, Heading, List, Notice, Problem, Touch } from '@/ui';
+import { Body, Button, Field, Heading, List, Notice, Problem, Touch } from '@/ui';
 
 type Place = { key: string; label: string; place: string; href: string };
 
@@ -25,7 +26,7 @@ function Num({ n, size }: { n: number; size: number }) {
 }
 
 // The next task, big: its number, what it is, where from and where to (each opens the map), the notes, and Done.
-function BigTask({ row, n, today, busy, held, onDone, onMap }: { row: TaskRow; n: number; today: string; busy: boolean; held: boolean; onDone: () => void; onMap: (href: string) => void }) {
+function BigTask({ row, n, today, busy, held, onDone, onMap, onCant }: { row: TaskRow; n: number; today: string; busy: boolean; held: boolean; onDone: () => void; onMap: (href: string) => void; onCant: () => void }) {
   const t = useTheme();
   const title = taskTitle(row) as string;
   const late = isLate(row, today) as boolean;
@@ -59,6 +60,9 @@ function BigTask({ row, n, today, busy, held, onDone, onMap }: { row: TaskRow; n
           </>
         )}
       </Touch>
+      <Touch accessibilityRole="button" accessibilityLabel={`${TASK_WORDS.cant}: ${title}`} disabled={off} onPress={onCant} style={[styles.cantBtn, { backgroundColor: t.surface2 }, off && styles.dim]}>
+        <Text style={[styles.undoText, { color: t.fg }]}>{TASK_WORDS.cant}</Text>
+      </Touch>
     </View>
   );
 }
@@ -81,7 +85,7 @@ function OpenRow({ row, n, today, last, onPress }: { row: TaskRow; n: number; to
 }
 
 // A task finished today, with its own Undo.
-function DoneRow({ row, last, busy, onUndo }: { row: TaskRow; last: boolean; busy: boolean; onUndo: () => void }) {
+function DoneRow({ row, last, busy, onUndo, onNote }: { row: TaskRow; last: boolean; busy: boolean; onUndo: () => void; onNote: () => void }) {
   const t = useTheme();
   const sub = row.waiting ? 'Waiting to send' : row.failed ? `Not sent: ${row.failed}` : '';
   return (
@@ -91,6 +95,9 @@ function DoneRow({ row, last, busy, onUndo }: { row: TaskRow; last: boolean; bus
         <Text numberOfLines={2} style={[styles.rowTitle, { color: t.muted }]}>{taskTitle(row) as string}</Text>
         {!!sub && <Text numberOfLines={2} style={[styles.rowSub, { color: row.failed ? t.danger : t.accent2 }]}>{sub}</Text>}
       </View>
+      <Touch accessibilityRole="button" accessibilityLabel={`${hasNote(row) ? 'Change the note on' : TASK_WORDS.addNote}: ${taskTitle(row) as string}`} onPress={onNote} style={[styles.undo, { backgroundColor: t.surface2 }]}>
+        <Ionicons name="create-outline" size={18} color={t.fg} />
+      </Touch>
       <UndoButton label={`Undo: ${taskTitle(row) as string}`} busy={busy} onPress={onUndo} />
     </View>
   );
@@ -106,12 +113,36 @@ function UndoButton({ label, busy, onPress }: { label: string; busy: boolean; on
   );
 }
 
+// "I can't do this": why (one tap each, the biggest the thumb can hit), a few words, and Send. The office is told; the task leaves the driver's list.
+function CantPanel({ row, busy, onSend, onClose }: { row: TaskRow; busy: boolean; onSend: (body: { reason: string; note: string }) => void; onClose: () => void }) {
+  const t = useTheme();
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
+  const bad = (cleanCant({ reason, note }) as { error?: string }).error || '';
+  return (
+    <View style={[styles.panel, { backgroundColor: t.surface, borderColor: t.warn }]}>
+      <Text style={[styles.panelTitle, { color: t.fg }]}>{`${TASK_WORDS.cant}: ${taskTitle(row) as string}`}</Text>
+      {(CANT_REASONS as string[][]).map(([code, label]) => (
+        <Touch key={code} accessibilityRole="radio" accessibilityState={{ selected: reason === code }} accessibilityLabel={label} onPress={() => { feel.pick(); setReason(code); }}
+          style={[styles.reason, { backgroundColor: reason === code ? t.accent : t.surface2 }]}>
+          <Text style={[styles.reasonText, { color: reason === code ? t.bg : t.fg }]}>{label}</Text>
+        </Touch>
+      ))}
+      <Field label={reason === 'other' ? 'What happened' : 'A few words (optional)'} value={note} onChangeText={setNote} maxLength={CANT_NOTE_MAX} multiline />
+      <Button kind="danger" busy={busy} disabled={!!bad} onPress={() => onSend({ reason, note })}>Tell the office</Button>
+      <Button kind="plain" onPress={onClose}>Back</Button>
+    </View>
+  );
+}
+
 export function TodaysTasks({ today }: { today: string }) {
   const t = useTheme();
   const tasks = useTasks(today);
   const [pickedId, setPickedId] = useState<string | null>(null);   // a task chosen from the rows to be the big one
   const [undo, setUndo] = useState<TaskRow | null>(null);          // the task just finished, until the bar goes
   const [held, setHeld] = useState(false);                         // Done is held for a moment after a tap
+  const [cantFor, setCantFor] = useState<TaskRow | null>(null);    // the task a driver is saying they could not do
+  const [noteFor, setNoteFor] = useState<TaskRow | null>(null);    // the finished task a driver is adding a note or photo to
   const undoTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   useEffect(() => () => { clearTimeout(undoTimer.current); clearTimeout(holdTimer.current); }, []);
@@ -120,6 +151,7 @@ export function TodaysTasks({ today }: { today: string }) {
   if (!tasks.driver) return null;
   if (!day) return tasks.read.error ? <View style={styles.section}><Heading>{TASK_WORDS.today}</Heading><Notice tone="warn">{tasks.read.error}</Notice></View> : null;
   if (day.total === 0 && !day.later) return null;
+  const sent = day.sent || [];
 
   const shown = day.open.find(r => r.id === pickedId) || day.next;
   const others = day.open.filter(r => r !== shown);
@@ -152,7 +184,7 @@ export function TodaysTasks({ today }: { today: string }) {
         </View>
       )}
       {shown
-        ? <BigTask row={shown} n={day.open.indexOf(shown) + 1} today={today} busy={tasks.busy === shown.id} held={held} onDone={() => { void finish(shown); }} onMap={openMap} />
+        ? <BigTask row={shown} n={day.open.indexOf(shown) + 1} today={today} busy={tasks.busy === shown.id} held={held} onDone={() => { void finish(shown); }} onMap={openMap} onCant={() => setCantFor(shown)} />
         : day.total > 0
           ? (
             <View style={[styles.allDone, { backgroundColor: t.surface, borderColor: t.ok }]}>
@@ -161,12 +193,28 @@ export function TodaysTasks({ today }: { today: string }) {
             </View>
           )
           : <Body tone="muted">No tasks today.</Body>}
+      {cantFor && <CantPanel row={cantFor} busy={tasks.busy === cantFor.id} onClose={() => setCantFor(null)} onSend={body => { void tasks.send(cantFor, 'cant', body).then(ok => { if (ok) setCantFor(null); }); }} />}
+      {noteFor && <NotePanel row={noteFor} busy={tasks.busy === noteFor.id} onClose={() => setNoteFor(null)} onSend={body => { void tasks.send(noteFor, 'note', body).then(ok => { if (ok) setNoteFor(null); }); }} />}
       {others.length > 0 && (
         <List>{others.map((r, i) => <OpenRow key={r.id} row={r} n={day.open.indexOf(r) + 1} today={today} last={i === others.length - 1} onPress={() => setPickedId(r.id)} />)}</List>
       )}
       {day.done.length > 0 && (
-        <List>{day.done.map((r, i) => <DoneRow key={r.id} row={r} last={i === day.done.length - 1} busy={tasks.busy === r.id} onUndo={() => { void reopen(r); }} />)}</List>
+        <List>{day.done.map((r, i) => <DoneRow key={r.id} row={r} last={i === day.done.length - 1} busy={tasks.busy === r.id} onUndo={() => { void reopen(r); }} onNote={() => setNoteFor(r)} />)}</List>
       )}
+      {sent.length > 0 && (
+        <List>{sent.map((r, i) => (
+          <View key={r.id} style={[styles.row, i < sent.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: t.line }]}>
+            <View style={styles.rowText}>
+              <Text numberOfLines={2} style={[styles.rowTitle, { color: t.muted }]}>{taskTitle(r) as string}</Text>
+              <Text numberOfLines={3} style={[styles.rowSub, { color: r.failed ? t.danger : t.accent2 }]}>{r.waiting ? 'Waiting to send' : r.failed ? `Not sent: ${r.failed}` : `Told the office: ${cantWords(r) as string}`}</Text>
+            </View>
+            <Touch accessibilityRole="button" accessibilityLabel={`${TASK_WORDS.tryAgain}: ${taskTitle(r) as string}`} accessibilityState={{ disabled: tasks.busy === r.id }} disabled={tasks.busy === r.id} onPress={() => { void tasks.send(r, 'retry'); }} style={[styles.undo, { backgroundColor: t.surface2 }]}>
+              <Text style={[styles.undoText, { color: t.fg }]}>{TASK_WORDS.tryAgain}</Text>
+            </Touch>
+          </View>
+        ))}</List>
+      )}
+      {!shown && sent.length > 0 && day.done.length + sent.length >= day.total && <Body tone="muted">{TASK_WORDS.sentAll}</Body>}
       {!!day.later && <Body tone="muted">{laterWords(day.later, today) as string}</Body>}
     </View>
   );
@@ -195,6 +243,11 @@ const styles = StyleSheet.create({
   rowTitle: { fontSize: 18, lineHeight: 24, fontWeight: '700' },
   rowSub: { fontSize: 14.5, lineHeight: 20 },
   undo: { minHeight: TASK_SIZES.touch, borderRadius: TASK_SIZES.touch / 2, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingHorizontal: space.lg },
+  cantBtn: { minHeight: TASK_SIZES.touch, borderRadius: TASK_SIZES.touch / 2, alignItems: 'center', justifyContent: 'center', paddingHorizontal: space.lg },
+  panel: { borderRadius: radius.xl, borderWidth: 2, padding: space.lg, gap: space.md },
+  panelTitle: { fontSize: 20, lineHeight: 26, fontWeight: '800' },
+  reason: { minHeight: TASK_SIZES.touch, borderRadius: radius.lg, justifyContent: 'center', paddingHorizontal: space.lg, paddingVertical: space.sm },
+  reasonText: { fontSize: 18, fontWeight: '700' },
   undoText: { fontSize: 17, fontWeight: '800' },
   undoBar: { borderRadius: radius.xl, borderWidth: 2, flexDirection: 'row', alignItems: 'center', gap: space.md, paddingVertical: space.md, paddingHorizontal: space.lg },
   undoBarText: { flex: 1, minWidth: 0, fontSize: 17, lineHeight: 23, fontWeight: '700' },
