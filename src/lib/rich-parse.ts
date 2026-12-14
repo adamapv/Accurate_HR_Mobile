@@ -8,6 +8,7 @@ export type Block =
   | { kind: 'p' | 'h2' | 'h3'; indent: number; runs: Inline[] }
   | { kind: 'list'; ordered: boolean; items: { runs: Inline[]; blocks: Block[] }[] }
   | { kind: 'table'; rows: { header: boolean; blocks: Block[] }[][] }
+  | { kind: 'pic'; id: string; width: number; height: number; alt: string; small: boolean }   // a picture in company news: only its id, fetched with the person's own session
   | { kind: 'break' };
 
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
@@ -17,7 +18,7 @@ export const decode = (s: string) => s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, 
 });
 
 type Node = { tag: string; attrs: Record<string, string>; children: (Node | string)[] };
-const VOID = new Set(['br', 'hr']);
+const VOID = new Set(['br', 'hr', 'img']);
 function tree(html: string): Node {
   const root: Node = { tag: '', attrs: {}, children: [] };
   const stack = [root];
@@ -60,6 +61,11 @@ function blocks(nodes: (Node | string)[]): Block[] {
     if (typeof n === 'string' || !BLOCKS.has(n.tag)) { loose.push(n); continue; }
     flush();
     if (n.tag === 'hr') out.push({ kind: 'break' });
+    else if (n.tag === 'p' && /\bpic\b/.test(n.attrs.class || '')) {
+      const img = n.children.find((c): c is Node => typeof c !== 'string' && c.tag === 'img');
+      const id = /^annpic_[a-z0-9]{8,40}$/.exec(img?.attrs['data-pic'] || '')?.[0];
+      if (img && id) out.push({ kind: 'pic', id, width: Number(img.attrs.width) || 0, height: Number(img.attrs.height) || 0, alt: img.attrs.alt || '', small: img.attrs['data-size'] === 's' });
+    }
     else if (n.tag === 'p' || n.tag === 'h2' || n.tag === 'h3') out.push({ kind: n.tag, indent: Number(/\bi([1-4])\b/.exec(n.attrs.class || '')?.[1] || 0), runs: runsOf(n.children) });
     else if (n.tag === 'ul' || n.tag === 'ol') out.push({ kind: 'list', ordered: n.tag === 'ol', items: n.children.filter((c): c is Node => typeof c !== 'string' && c.tag === 'li')
       .map(li => ({ runs: runsOf(li.children), blocks: blocks(li.children.filter(c => typeof c !== 'string' && BLOCKS.has(c.tag))) })) });
@@ -75,3 +81,5 @@ function blocks(nodes: (Node | string)[]): Block[] {
 }
 // The blocks of a cleaned rich text, in order.
 export const parseRich = (html: string): Block[] => blocks(tree(String(html ?? '')).children);
+// The ids of the pictures a cleaned rich text names (the same as the shared richPictureIds).
+export const pictureIds = (bs: Block[]): string[] => bs.flatMap(b => (b.kind === 'pic' ? [b.id] : []));
