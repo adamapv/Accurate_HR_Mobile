@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { router, useLocalSearchParams } from 'expo-router';
 import { ACTION_SAID, BOOKING_WORDS, LANES, actionBody, actionButtons, actionPath, bookingActions, bookingDraft, bookingFacts, bookingTitle, boardRows, cardFoot, cardTags, cardWhen, clashLine, clashQuery, declinedRows, detailWhen, durationChoices,
   durationLabel, attendingChoices, cleanTypes, typeNew, TYPE_COLOURS, TYPES_SAVED, addFilesLabel, canAddFile, filesFullWords, formPickJob, formOf, formProblem, formStart, formType, formWho, isStart, mondayOf, moveBody, moveStart, moveTitle, queuedDraft, reasonPrompt, rowsFor, rowsOn, savedWords, startOf, statusPill, submitLabel,
   toScheduleCount, visitBody, visitChanged, visitHint, wouldSuit, addDays, weekDays, weekRange, dayWords, problemSentence, typesStart, VISIT_SAVED } from '@shared/booking-core.js';
@@ -45,11 +46,17 @@ export default function Bookings() {
   const [editTypes, setEditTypes] = useState(false);
   const [said, setSaid] = useState('');
   const days = weekDays(monday) as string[];
-  const week = useRead<Week>(mode === 'week' ? `/bookings?from=${days[0]}&to=${days[6]}` : null);
-  const board = useRead<Board>(mode === 'board' ? '/bookings/board' : null);
-  const types = useRead<{ rows: BType[] }>('/booking-types');
+  const { id: openId } = useLocalSearchParams<{ id?: string }>();   // opened from a booking on Home: just that one, for anyone who may see it
+  const one = useRead<{ booking: Row }>(openId ? `/bookings/${encodeURIComponent(openId)}` : null);
+  const week = useRead<Week>(!openId && mode === 'week' ? `/bookings?from=${days[0]}&to=${days[6]}` : null);
+  const board = useRead<Board>(!openId && mode === 'board' ? '/bookings/board' : null);
+  const types = useRead<{ rows: BType[] }>(openId ? null : '/booking-types');
   if (state.status !== 'signedIn') return null;
   const me = state.me, access = me.access;
+  if (openId) {
+    if (!one.data) return <Screen><Title>{W.screen}</Title>{one.error ? <Problem>{one.error}</Problem> : <Loading />}</Screen>;
+    return <Detail row={one.data.booking} me={me.employee.id} access={access} today={today} offline={offline} api={api} onChange={async () => { await one.reload(); changed(); }} onEdit={() => {}} onClose={() => router.back()} />;
+  }
   const data = (mode === 'week' ? week.data : board.data) as (Week | Board) | undefined;
   const read = mode === 'week' ? week : board;
   const reload = async () => { await read.reload(); changed(); };

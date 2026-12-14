@@ -3,7 +3,8 @@
 // and sent is src/lib/use-bookings.ts, and with no signal Mark done waits in the outbox like every other write. Start is the same Start as a scheduled job's, with the same safety
 // checks in front of it (Home passes it in as `startFor`), so a booking is never a way round them. Nothing shows when there are no bookings today.
 import { Alert, Linking, View } from 'react-native';
-import { BOOKING_WORDS, bookingMeta, bookingTitle, hasVisit, jobWords, mapHref, rescheduledWords, statusWord, telHref, timeSpan } from '@shared/booking-core.js';
+import { router } from 'expo-router';
+import { BOOKING_WORDS, bookingMeta, bookingTitle, hasVisit, jobWords, openVisitLabel, mapHref, rescheduledWords, statusWord, telHref, timeSpan } from '@shared/booking-core.js';
 import { Chip, Line } from '@/job-row';
 import { bookingMay, type BookingRow } from '@/lib/bookings-core';
 import { useBookings } from '@/lib/use-bookings';
@@ -49,6 +50,7 @@ function Booking({ row, me, access, busy, startParts, onDone }: { row: BookingRo
         <Button kind={row.job_id ? 'plain' : 'primary'} icon="checkmark-circle-outline" busy={busy}
           onPress={() => Alert.alert(bookingTitle(row) as string, 'Mark this booking done?', [{ text: 'Cancel', style: 'cancel' }, { text: 'Mark done', onPress: onDone }])}>{W.done}</Button>
       )}
+      <Button kind="plain" icon="open-outline" onPress={() => router.push({ pathname: '/bookings', params: { id: row.id } })}>{openVisitLabel(row) as string}</Button>
       {may.mine && row.status === 'booked' && <Body tone="muted">{row.job_id ? 'Your time on this job today marks it done.' : `${W.noJob}: mark it done when you have finished.`}</Body>}
     </Card>
   );
