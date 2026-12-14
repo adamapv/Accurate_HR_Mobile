@@ -3,10 +3,15 @@
 // notes go through the outbox like Home's Mark done, so they wait on the phone with no signal; the rest needs signal and shows the Worker's own words when it refuses.
 import { useEffect, useState } from 'react';
 import { Alert, Linking, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
 import { ACTION_SAID, BOOKING_WORDS, LANES, actionBody, actionButtons, actionPath, bookingActions, bookingDraft, bookingFacts, bookingTitle, boardRows, cardFoot, cardTags, cardWhen, clashLine, clashQuery, declinedRows, detailWhen, durationChoices,
-  durationLabel, formOf, formProblem, formStart, formType, formWho, isStart, mondayOf, moveBody, moveStart, moveTitle, queuedDraft, reasonPrompt, rowsFor, rowsOn, savedWords, startOf, statusPill, submitLabel,
+  durationLabel, attendingChoices, addFilesLabel, canAddFile, filesFullWords, formPickJob, formOf, formProblem, formStart, formType, formWho, isStart, mondayOf, moveBody, moveStart, moveTitle, queuedDraft, reasonPrompt, rowsFor, rowsOn, savedWords, startOf, statusPill, submitLabel,
   toScheduleCount, visitBody, visitChanged, visitHint, wouldSuit, addDays, weekDays, weekRange, dayWords, problemSentence, typesStart, VISIT_SAVED } from '@shared/booking-core.js';
+import { findJob } from '@shared/field-core.js';
 import { useSession } from '@/lib/session';
+import { uploadPhoto } from '@/lib/upload';
+import { useJobStars } from '@/lib/use-job-stars';
+import { JobField, type PickJob } from '@/job-pick';
 import { useRead } from '@/lib/use-read';
 import { localToday } from '@/lib/dates';
 import { ChooseField, WhenField } from '@/pickers';
@@ -21,7 +26,7 @@ type Row = { id: string; employee_id: string; title: string | null; starts_at: s
 type Week = { from: string; to: string; me: string; everyone: boolean; can_book: boolean; takes: boolean; staff: Person[]; people: Person[]; rows: Row[] };
 type Board = { me: string; everyone: boolean; can_book: boolean; takes: boolean; people: Person[]; rows: Row[] };
 type BType = { id: string; name: string; colour: string; default_mins: number; active: number | boolean };
-type Form = ReturnType<typeof formStart>;
+type Form = Omit<ReturnType<typeof formStart>, 'people_ids' | 'files'> & { people_ids: string[]; files: File[] };
 type Acts = ReturnType<typeof bookingActions>;
 const W = BOOKING_WORDS as Record<string, string>;
 const tone = (t: string): Tone => (t === 'ok' || t === 'warn' || t === 'danger' || t === 'info' ? t : 'neutral');
@@ -50,7 +55,7 @@ export default function Bookings() {
   const canBook = !!data?.can_book;
   const offered = typesStart(types.data?.rows || []) as { id: string; name: string; default_mins: number }[];
 
-  if (form) return <BookingForm row={form.row} start={form.start} people={people} offered={offered} today={today}
+  if (form) return <BookingForm row={form.row} start={form.start} staff={week.data?.staff || []} people={people} offered={offered} today={today}
     onDone={async (text) => { setForm(null); setOpen(null); setSaid(text); await reload(); }} onCancel={() => setForm(null)} />;
   if (open) {
     const live = (data?.rows || []).find(r => r.id === open.id) || open;
@@ -123,6 +128,7 @@ function Detail({ row, me, access, today, offline, api, onChange, onEdit, onClos
   const [mv, setMv] = useState(moveStart(row, today) as string);
   const [mins, setMins] = useState(row.duration_mins || 60);
   const [notes, setNotes] = useState(row.visit_notes || '');
+  const [vfiles, setVfiles] = useState<File[]>(row.visit_files || []);
   const pill = statusPill(row) as { label: string; tone: string };
   const run = async (fn: () => Promise<string>) => { setBusy(true); setProblem(''); try { await onChange(await fn()); } catch (e) { setProblem(say(e)); } setBusy(false); };
   const post = (action: string, text: string) => run(async () => { await api(actionPath(row, action), { method: 'POST', body: actionBody(action, note) }); setReason(null); setNote(''); return text; });
@@ -172,8 +178,9 @@ function Detail({ row, me, access, today, offline, api, onChange, onEdit, onClos
         <Card>
           <Heading>{W.visit}</Heading>
           <Field label="What you found and did" value={notes} onChangeText={setNotes} multiline />
+          <FilesBox files={vfiles} onChange={setVfiles} what="visit" onProblem={setProblem} />
           <Body tone="muted">{visitHint(true) as string}</Body>
-          <Button busy={busy} disabled={!(visitChanged(row, notes, row.visit_files || []) as boolean)} onPress={() => { void run(async () => { await offline.submit(queuedDraft(row, 'visit', visitBody(notes, row.visit_files || [])) as never); return VISIT_SAVED as string; }); }}>Save</Button>
+          <Button busy={busy} disabled={!(visitChanged(row, notes, vfiles) as boolean)} onPress={() => { void run(async () => { await offline.submit(queuedDraft(row, 'visit', visitBody(notes, vfiles)) as never); return VISIT_SAVED as string; }); }}>Save</Button>
         </Card>
       )}
       <Button kind="plain" onPress={onClose}>Back to bookings</Button>
@@ -181,12 +188,58 @@ function Detail({ row, me, access, today, offline, api, onChange, onEdit, onClos
   );
 }
 
-function BookingForm({ row, start, people, offered, today, onDone, onCancel }: { row: Row | null; start: Form; people: Person[]; offered: { id: string; name: string; default_mins: number }[]; today: string; onDone: (said: string) => Promise<void>; onCancel: () => void }) {
+// The photos on a booking or on a visit's write-up: each is sent to the Worker first and named by the key that comes back; up to the shared limit. A photo needs signal.
+function FilesBox({ files, onChange, what, onProblem }: { files: File[]; onChange: (f: File[]) => void; what: 'booking' | 'visit'; onProblem: (why: string) => void }) {
+  const { api, sessionId } = useSession();
+  const [busy, setBusy] = useState(false);
+  const add = async (camera: boolean) => {
+    onProblem('');
+    if (!(canAddFile(files) as boolean)) return onProblem(filesFullWords(what) as string);
+    const perm = camera ? await ImagePicker.requestCameraPermissionsAsync() : await ImagePicker.requestMediaLibraryPermissionsAsync();
+    if (!perm.granted) return onProblem(camera ? 'Allow the camera to take a photo.' : 'Allow access to your photos to add one.');
+    const shot = camera ? await ImagePicker.launchCameraAsync({ mediaTypes: ['images'], quality: 0.6 }) : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.6 });
+    if (shot.canceled || !shot.assets?.[0]) return;
+    setBusy(true);
+    try {
+      const a = shot.assets[0], name = a.fileName || `photo-${files.length + 1}.jpg`;
+      const key = await uploadPhoto(api, sessionId(), a.uri, a.mimeType || 'image/jpeg', '/documents/upload-url', name);
+      onChange([...files, { key, name }]);
+    } catch (e) { onProblem(say(e)); }
+    setBusy(false);
+  };
+  return (
+    <View style={{ gap: 8 }}>
+      {files.map(f => (
+        <View key={f.key} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+          <View style={{ flex: 1 }}><Body numberOfLines={1}>{f.name}</Body></View>
+          <Button kind="plain" onPress={() => onChange(files.filter(x => x.key !== f.key))}>Remove</Button>
+        </View>
+      ))}
+      {(canAddFile(files) as boolean) && (
+        <>
+          <Button kind="plain" icon="camera-outline" busy={busy} onPress={() => { void add(true); }}>Take a photo</Button>
+          <Button kind="plain" icon="images-outline" busy={busy} disabled={busy} onPress={() => { void add(false); }}>{addFilesLabel(files) as string}</Button>
+        </>
+      )}
+    </View>
+  );
+}
+
+function BookingForm({ row, start, staff, people, offered, today, onDone, onCancel }: { row: Row | null; start: Form; staff: Person[]; people: Person[]; offered: { id: string; name: string; default_mins: number }[]; today: string; onDone: (said: string) => Promise<void>; onCancel: () => void }) {
   const { api } = useSession();
   const [f, setF] = useState<Form>(start);
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
   const [clash, setClash] = useState('');
+  const stars = useJobStars(setProblem);
+  const jobsRead = useRead<{ rows: PickJob[] }>('/jobs');
+  const recent = useRead<{ rows: { company_id: string; job_id: string }[] }>('/job-cards/recent');
+  const sched = useRead<{ rows: { company_id: string; job_id: string; work_date: string }[] }>(f.starts_at ? `/schedule/mine?from=${f.starts_at.slice(0, 10)}&to=${f.starts_at.slice(0, 10)}` : null);
+  const jobs = jobsRead.data?.rows || [];
+  const { state } = useSession();
+  const companies = state.status === 'signedIn' ? ((state.me as { companies?: { id: string; name: string }[] }).companies || []) : [];
+  const jobKey = String(f.job_key || '');
+  const job = jobKey ? (findJob(jobs, jobKey.split(':')[0], jobKey.split(':').slice(1).join(':')) as PickJob | undefined) : undefined;
   const set = (p: Partial<Form>) => setF(x => ({ ...x, ...p }));
   const q = clashQuery(f, row?.id || 'none') as { employee_id: string; starts_at: string; duration_mins: number; except: string } | null;
   const key = q ? JSON.stringify(q) : '';
@@ -227,6 +280,8 @@ function BookingForm({ row, start, people, offered, today, onDone, onCancel }: {
       </Card>
       {offered.length > 0 && <ChooseField<{ id: string; name: string; default_mins: number }> label="Type" placeholder="Optional" value={offered.find(t => t.id === f.type_id)?.name || ''} options={offered.map(t => ({ key: t.id, title: `${t.name} · ${durationLabel(t.default_mins)}`, item: t }))} onChoose={t => setF(x => formType(x, offered, t.id) as Form)} />}
       {text('Title', 'title')}
+      <JobField label="Job (optional)" jobs={jobs} companies={companies} scheduled={sched.data?.rows || []} recent={recent.data?.rows || []} stars={stars} job={job} loading={!jobsRead.data} onChoose={j => setF(x => formPickJob(x, j) as Form)} />
+      {!!jobKey && <Button kind="plain" onPress={() => set({ job_key: '' })}>Take the job off</Button>}
       {text('Site', 'site_name')}
       {text('Address', 'address')}
       {text('Customer', 'customer_name')}
@@ -234,7 +289,26 @@ function BookingForm({ row, start, people, offered, today, onDone, onCancel }: {
       {text('Contact phone', 'contact_phone')}
       {text('Contact email', 'contact_email')}
       {text('Notes', 'notes', true)}
-      <Body tone="muted">They are told as soon as it is saved. Linking a job, adding others who attend and attaching photos are done on the web for now.</Body>
+      {(() => {
+        const ch = attendingChoices(staff, f) as { attending: Person[]; addable: Person[] };
+        return (
+          <Card>
+            <Heading>Also attending</Heading>
+            {ch.attending.map(p => (
+              <View key={p.id} style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+                <View style={{ flex: 1 }}><Body>{p.name}</Body></View>
+                <Button kind="plain" onPress={() => set({ people_ids: f.people_ids.filter(id => id !== p.id) })}>Remove</Button>
+              </View>
+            ))}
+            {ch.addable.length > 0 && <ChooseField<Person> label="Add someone" placeholder="Choose a person" value="" options={ch.addable.map(p => ({ key: p.id, title: p.name, item: p }))} search={q => ch.addable.filter(p => p.name.toLowerCase().includes(q.toLowerCase())).map(p => ({ key: p.id, title: p.name, item: p }))} onChoose={p => set({ people_ids: [...f.people_ids, p.id] })} />}
+          </Card>
+        );
+      })()}
+      <Card>
+        <Heading>Photos and files</Heading>
+        <FilesBox files={f.files as File[]} onChange={files => set({ files })} what="booking" onProblem={setProblem} />
+      </Card>
+      <Body tone="muted">They are told as soon as it is saved. Photos need signal.</Body>
       <Problem>{problem || (problemText ? problemSentence(problemText) as string : '')}</Problem>
       <Button busy={busy} disabled={!!problemText} onPress={() => { void save(); }}>{submitLabel(isNew, f.requested) as string}</Button>
       <Button kind="plain" onPress={onCancel}>Cancel</Button>
