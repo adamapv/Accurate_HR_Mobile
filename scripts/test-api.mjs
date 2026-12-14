@@ -20,12 +20,15 @@ await h.api('/login', { method: 'POST', body: { email: 'a@b.test', pin: '4827' }
 let c = h.calls[0];
 check(c.url === 'https://app.test/api/hr/login' && c.method === 'POST' && c.body === '{"email":"a@b.test","pin":"4827"}' && c.headers['Content-Type'] === 'application/json', 'a sign-in is a JSON POST to the Worker’s own address');
 check(c.headers['X-Tenant-Code'] === 'fieldco' && !('Authorization' in c.headers) && c.headers['X-App-Version'] === '0.1.0 android', 'it carries the company code and the app’s version, and no session');
+h = harness({ code: 'fieldco' });
+await h.api('/forgot-pin', { method: 'POST', body: { email: 'a@b.test' } });
+check(h.calls[0].url === 'https://app.test/api/hr/forgot-pin' && h.calls[0].headers['X-Tenant-Code'] === 'fieldco' && !('Authorization' in h.calls[0].headers), '“Forgotten your PIN?” is a sign-in call: it carries the company code and no session');
 h = harness({ sid: 'sid-123', code: 'fieldco' });
 await h.api('/timesheets/mine', { params: { date: '2030-03-04', period_id: undefined, note: 'a b&c' } });
 c = h.calls[0];
 check(c.url === 'https://app.test/api/hr/timesheets/mine?date=2030-03-04&note=a%20b%26c' && c.method === 'GET' && c.body === undefined && !('Content-Type' in c.headers), 'a read puts its values in the address, leaving out the empty ones');
 check(c.headers.Authorization === 'Bearer sid-123' && !('X-Tenant-Code' in c.headers), 'once signed in every call carries the session as a Bearer header, and the company code is not sent again');
-check([...TENANT_ROUTES].sort().join() === '/bootstrap,/bootstrap-check,/login,/passkeys/login,/passkeys/login/options', 'the company code goes only on the sign-in routes');
+check([...TENANT_ROUTES].sort().join() === '/bootstrap,/bootstrap-check,/forgot-pin,/login,/passkeys/login,/passkeys/login/options', 'the company code goes only on the sign-in routes');
 
 console.log('\n-- what comes back');
 h = harness({ sid: 's', reply: () => answer(200, { ok: true, rows: [1, 2] }) });

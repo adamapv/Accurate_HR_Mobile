@@ -3,7 +3,7 @@
 // The company code goes only on the sign-in routes, as the web app sends it. Every call says which version of the app is asking.
 
 // The sign-in routes: the only ones that run with no session, and the only ones that are told the company code.
-export const TENANT_ROUTES = new Set(['/bootstrap-check', '/bootstrap', '/login', '/passkeys/login/options', '/passkeys/login']);
+export const TENANT_ROUTES = new Set(['/bootstrap-check', '/bootstrap', '/login', '/forgot-pin', '/passkeys/login/options', '/passkeys/login']);
 
 // A call that did not work. `status` is the Worker's answer (401, 403, 409…); with no signal there is no answer and no status, which is how the outbox tells
 // "keep it and try again" from "the server said no". `code` is the Worker's own word for a few cases the app acts on ('must_change_pin').

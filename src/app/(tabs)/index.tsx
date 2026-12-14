@@ -17,6 +17,7 @@ import { hand } from '@/lib/handoff';
 import { bookingJobKeys, bookingMay, keysOfPath, mergeKeys, startRowOf } from '@/lib/bookings-core';
 import type { Draft } from '@/lib/offline-core';
 import { useSession, type Me } from '@/lib/session';
+import { ALLOWANCES_PENDING, ALLOWANCE_KIND } from '@/allowance-approvals';
 import { useRead } from '@/lib/use-read';
 import { useOutbox } from '@/lib/use-outbox';
 import { useBookings } from '@/lib/use-bookings';
@@ -69,9 +70,14 @@ function SignedIn({ me }: { me: Me }) {
   // What is waiting on the person: a pre-start or ute check due, a card still clocked on from before, days sent back, days to submit, tickets expiring.
   // What waits for the person's decision, for a level that approves leave, days of time or expense claims.
   const access = (me as unknown as { access: Record<string, unknown> }).access;
+  const mayAllowances = can(access as never, 'allowances', 'approve');
   const mayApprove = (approvalKindsFor((area: string, need: string) => can(access as never, area, need as 'approve')) as unknown[]).length > 0;
   const dash = useRead<{ stats: Record<string, unknown> }>(mayApprove ? '/dashboard?lite=1' : null);
-  const toApprove = approvalsWaiting(dash.data?.stats, (area: string, need: string) => can(access as never, area, need as 'approve')) as { rows: { kind: { key: string }; count: number }[]; total: number };
+  const toApproveShared = approvalsWaiting(dash.data?.stats, (area: string, need: string) => can(access as never, area, need as 'approve')) as { rows: { kind: { key: string; one?: string; many?: string }; count: number }[]; total: number };
+  // Allowances come from their own list (they are worked out from the week's time, not counted from a table), as on the web's Home.
+  const allow = useRead<{ rows: unknown[] }>(mayAllowances ? ALLOWANCES_PENDING : null);
+  const allowCount = mayAllowances ? allow.data?.rows?.length || 0 : 0;
+  const toApprove = allowCount > 0 ? { rows: [...toApproveShared.rows, { kind: ALLOWANCE_KIND, count: allowCount }], total: toApproveShared.total + allowCount } : toApproveShared;
   // The to-dos: documents to sign, policies to read, onboarding tasks, safety actions and statements people on a job still have to sign on to.
   const todos = useRead<Record<string, unknown>>('/todos');
   const todo = todos.data ? (todoRows(todos.data) as { key: string; title: string; meta: string; href?: string; done?: { path: string; id: string } }[]) : [];
