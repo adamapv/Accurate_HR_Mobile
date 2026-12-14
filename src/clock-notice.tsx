@@ -1,13 +1,15 @@
 // The notification that stays up while someone is on the clock, so the lock screen and the notification shade say when they started and on what. It draws
 // nothing itself: it watches the open job card (the same read Home makes, with what is waiting on the phone laid over it) and puts the notification up, changes
 // it, or takes it down. What it says is the rule in src/lib/clock-notice-core.ts. It is silent, cannot be swiped away while on the clock, and tapping it opens
-// the app. If the phone will not show notifications, nothing happens and the app works as before.
+// the app. If the phone will not show notifications, nothing happens and the app works as before. On an iPhone build with the lock-screen card
+// (src/lib/clock-activity.ts) the card is shown in its place: the same words, with a timer that counts by itself.
 import { useEffect, useRef } from 'react';
 import { Platform } from 'react-native';
 import { SAFE_MODE } from '@/lib/crash';
 import { openCardState } from '@shared/field-core.js';
 import { applyToOpenCard, applyToRecent } from '@shared/offline-queue.js';
-import { CLOCK_CHANNEL, CLOCK_NOTICE_ID, clockNotice } from '@/lib/clock-notice-core';
+import { CLOCK_CHANNEL, CLOCK_NOTICE_ID, clockCard, clockNotice } from '@/lib/clock-notice-core';
+import { showClockActivity } from '@/lib/clock-activity';
 import { clearClockNotice } from '@/lib/clock-notice-clear';
 import { localNowHM, localToday } from '@/lib/dates';
 import { useOutbox } from '@/lib/use-outbox';
@@ -44,6 +46,9 @@ export function ClockNotice() {
     void (async () => {
       try {
         if (!notice) return await clearClockNotice();
+        // An iPhone build with the lock-screen card shows that in place of the notification (it needs no permission); if the phone will not show one, the notification it is.
+        const card = clockCard(notice);
+        if (card && await showClockActivity(card)) { try { await N().dismissNotificationAsync(CLOCK_NOTICE_ID); } catch { /* none up */ } return; }
         if (!(await allowed())) return;
         if (Platform.OS === 'android') {
           await N().setNotificationChannelAsync(CLOCK_CHANNEL.id, { name: CLOCK_CHANNEL.name, importance: N().AndroidImportance.LOW, lockscreenVisibility: N().AndroidNotificationVisibility.PUBLIC, showBadge: false });

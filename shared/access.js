@@ -142,6 +142,12 @@ export const AREAS = [
   // it ships switched off (heldBack): only the Owner level has it until a level is given it.
   { key: 'plant_schedule', label: 'Plant schedule', group: 'Operations', scopes: COMPANY, actions: [EDIT], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'Where every machine is: a column for each site holding plant, and the yard. Yes is seeing it; Can change is moving plant between sites and the yard, saying what attachments are with a machine and choosing which plant is scheduled. It is separate from Schedule, which is who works where.' },
+  // Job reports (14 Dec 2026): what each simPRO job costs against what it sells and has billed (Job cost vs billed, Job profitability, Billing position and the cost centres of one
+  // job), from a nightly copy of simPRO's job totals. A company-wide yes or no: a job belongs to the company, not to a person's team. Cost, overhead and margin are what a company
+  // keeps to itself, so these are their own area and not part of Reports, and the Claude connector never carries them. A new area, so it ships switched off (heldBack): only the Owner
+  // level has it until a level is given it.
+  { key: 'job_reports', label: 'Job reports', group: 'Operations', scopes: COMPANY, actions: [], live: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'What each job costs against what it sells and has billed: cost against billing, profitability, billing position and a job’s cost centres. Company-wide, so Yes is every job’s figures, margins and overhead.' },
   // Bookings (20 Nov 2026): one person booked for a start time and a duration, several a day (a surveyor's calendar), optionally linked to a job. Their own is
   // the bookings made for them or by them; Everyone is every booking and every bookable person's calendar. Can book others is making, changing and cancelling
   // bookings. Live from the start, so a level decides it. Managers, admins and owners start with everything; staff and mechanics start without it.
@@ -206,6 +212,16 @@ export const AREAS = [
     scopeLabels: { all: 'Yes' }, blurb: 'Company details, categories, contract templates, policies, forms, announcements, timesheet profiles and imports.' },
   { key: 'access', label: 'Access levels', group: 'Admin', scopes: COMPANY, actions: [EDIT], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'Creating levels and choosing which one each employee type gets.' },
+  // Site tools (14 Dec 2026): tools on the phone app that use the phone's own sensors and read nothing from the server. The first is the Fall gauge (More → Fall gauge): the phone laid
+  // along a pipe says its fall as 1 in 60 against the fall wanted. A company-wide yes or no with no ticks: there is nothing to change and nobody's records behind it. The phone app
+  // shows the tools to a level that has it; the browser has none. A new area, so it ships switched off (heldBack): only the Owner level has it until a level is given it.
+  { key: 'site_tools', label: 'Site tools', group: 'Operations', scopes: COMPANY, actions: [], live: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'Tools in the phone app that use the phone itself, such as the Fall gauge, which reads a pipe’s fall with the phone laid along it. They are a quick check and keep nothing.' },
+  // Site tags (14 Dec 2026): a link the office makes for a job and writes onto an NFC sticker at the site. A phone tapped on it opens the app on that job, ready to Start through
+  // the usual safety checks, and the card keeps which tag it came from. A company-wide yes or no: Yes is using a tag (a tapped tag opens for them); Can change is making tags and
+  // taking them out of use. A new area, so it ships switched off (heldBack): only the Owner level has it until a level is given it.
+  { key: 'site_tags', label: 'Site tags', group: 'Operations', scopes: COMPANY, actions: [EDIT], live: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'Stickers at a site that open the app on that job when a phone is tapped on one, ready to Start. Yes is using them; Can change is making a tag for a job and taking one out of use.' },
   // Deleting: who may delete what was made by mistake or to test (a contract, a person, a leave request...). The app asks first, and never deletes what has
   // been signed or sent to simPRO, Xero or a pay run: those are only archived. Company-wide, like Company setup; it starts with admins and owners only.
   { key: 'records_delete', label: 'Delete records', group: 'Admin', scopes: COMPANY, actions: [], live: true,
@@ -289,6 +305,12 @@ const DEFAULTS = {
   schedule_day: rolesGrant(NONE, G('all'), G('all')),
   // New (9 Dec 2026), so it ships switched off: the Owner level sees it and can change it, and turns it on for the levels that plan plant.
   plant_schedule: heldBack(G('all', 'edit')),
+  // New (14 Dec 2026), so it ships switched off: the Owner level sees every job's costs and margins, and turns it on for the levels that should.
+  job_reports: heldBack(G('all')),
+  // New (14 Dec 2026), so it ships switched off: the Owner level has the phone app's site tools, and turns them on for the levels that should.
+  site_tools: heldBack(G('all')),
+  // New (14 Dec 2026), so it ships switched off: the Owner level makes and uses site tags, and turns them on for the levels that should.
+  site_tags: heldBack(G('all', 'edit')),
   // New capabilities (20 Nov 2026): from Manager up, everyone's bookings and booking others; nobody takes bookings until a level says so.
   bookings: rolesGrant(NONE, G('all', 'edit'), G('all', 'edit')),
   takes_bookings: rolesGrant(NONE, NONE, NONE),

@@ -128,9 +128,11 @@ export function jobRunSaid(list, blocked) {
 // (Switch moves it onto this job), else { clockOn: what to clock on with } straight away.
 export function startStep({ row, only, hasJob, card, now }) {
   const split = { job_id: row.job_id, company_id: row.company_id, pct: 100, ...(only || { section_id: '', cost_centre_id: '' }) };
+  // A job opened from a site tag (row.tag_id) says so on the card it starts; moving an open card onto the job is not a start, so it carries none.
+  const tag = row.tag_id ? { tag_id: row.tag_id } : {};
   if (card) return { form: { ...card, prefill_off: '', job_id: row.job_id, company_id: row.company_id, activity_id: '', splits: [split] } };
-  if (only && hasJob) return { clockOn: { company_id: row.company_id, job_id: row.job_id, splits: [split], job_label: `#${row.job_id} ${row.job_name || ''}`.trim() } };
-  return { form: { work_date: now.date, clock_on: now.time, kind: 'clock-on', company_id: row.company_id, job_id: row.job_id, splits: [split] } };
+  if (only && hasJob) return { clockOn: { company_id: row.company_id, job_id: row.job_id, splits: [split], job_label: `#${row.job_id} ${row.job_name || ''}`.trim(), ...tag } };
+  return { form: { work_date: now.date, clock_on: now.time, kind: 'clock-on', company_id: row.company_id, job_id: row.job_id, splits: [split], ...tag } };
 }
 // The Start button on a scheduled job: what it says, whether it can be pressed and why not. `onIt`: the open card is on this job; `held`: the start checks are
 // outstanding; `rest`: a rest period holds Clock on; `restText` its words.

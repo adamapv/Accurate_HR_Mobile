@@ -2,11 +2,11 @@
 // Start is held until the job's statements are signed on to and its start checklists ticked: the rule is the web app's own (shared/job-checks.js startGate), and
 // nothing is held on a guess (only once what goes with the job has been read, for someone whose level has the Job safety area). The clock is read with the web Field view's own rules (shared/field-core.js) and written through
 // the outbox (shared/offline-queue.js), so a clock-on with no signal is kept on the phone and sent once when the signal returns.
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { Alert, Text, View } from 'react-native';
 import { router } from 'expo-router';
 import { can } from '@shared/access.js';
-import { WHOLE_DAY_WORDS, approvalKindsFor, approvalsWaiting, dayOffBanner, JOB_DOCS, showJobDocs, approvalWaitingRow, copySaid, TODO_DONE_SAID, todoDoneDraft, todoRows, dayCards, findJob, meAttention, homeScheduleRange, JOB_SYNC, jobSyncAdd, jobSyncBody, jobSyncMore, jobSyncSaid, onlyCostCentre, openCardState, planJobCard, restHoldText, SAME_AS, sameAsLabel, timeFromJobs } from '@shared/field-core.js';
+import { WHOLE_DAY_WORDS, approvalKindsFor, approvalsWaiting, dayOffBanner, JOB_DOCS, showJobDocs, approvalWaitingRow, copySaid, TODO_DONE_SAID, todoDoneDraft, todoRows, dayCards, findJob, meAttention, homeScheduleRange, JOB_SYNC, jobSyncAdd, jobSyncBody, jobSyncMore, jobSyncSaid, onlyCostCentre, openCardState, planJobCard, restHoldText, SAME_AS, sameAsLabel, timeFromJobs , SITE_TAG_WORDS, siteTagRow, withSiteTag } from '@shared/field-core.js';
 import { finishChecks, holdText, safetyJobKeys, startButton, startGate, startStep } from '@shared/job-checks.js';
 import { applyToOpenCard, applyToRecent, applyToWeek, describe } from '@shared/offline-queue.js';
 import { addDaysIso } from '@shared/pickers-core.js';
@@ -33,6 +33,7 @@ import { WeekHoursCard, WeekSchedule } from '@/week-parts';
 import { AccountMenu } from '@/account-menu';
 import { TodaysTasks } from '@/tasks';
 import { screenFor } from '@/lib/links';
+import { clearSiteTag, onSiteTag, tappedSiteTag } from '@/lib/site-tag';
 
 // The shared rules are plain JavaScript, so what these two take and give back is spelled out here.
 type Gate = { ready: boolean; held: boolean; outstanding: unknown[] };
@@ -128,7 +129,14 @@ function SignedIn({ me }: { me: Me }) {
   const canSafety = can(me.access, 'job_safety');
   // The jobs a booking offers Start on are read with the schedule's, so a booking is never a way round the safety checks.
   const bookedJobs = bookingJobKeys(bookings.rows.filter(b => bookingMay(b, bookings.me, me.access).start));
-  const keys = mergeKeys(safetyJobKeys(sched.data?.rows, card, today, addDaysIso(today, 1)) as string, bookedJobs);
+  // A site tag the phone was tapped on: the Worker says what it is (only for a level with Site tags), and its job is drawn as a row of today's schedule,
+  // so its safety checks and Start are the scheduled job's own.
+  const tagId = useSyncExternalStore(onSiteTag, tappedSiteTag);
+  const canTag = can(me.access, 'site_tags');
+  const tagRead = useRead<{ tag: { id: string; company_id: string; job_id: string; job_name: string | null; site_address: string | null; label: string | null } }>(canTag && tagId ? `/site-tags/${encodeURIComponent(tagId)}` : null);
+  const tagRow = (tagId && tagRead.data?.tag?.id === tagId ? siteTagRow(tagRead.data.tag, today, sched.data?.rows || []) : null) as (SchedRow & { scheduled: boolean }) | null;
+  const todays = withSiteTag((sched.data?.rows || []).filter(r => r.work_date === today), tagRow) as SchedRow[];
+  const keys = mergeKeys(safetyJobKeys(tagRow && !tagRow.scheduled ? [...(sched.data?.rows || []), tagRow] : sched.data?.rows, card, today, addDaysIso(today, 1)) as string, bookedJobs);
   const forJobs = useRead<ForJobs>(canSafety && keys ? `/job-safety/for-jobs?jobs=${keys}` : null);
   const readKeys = keysOfPath(forJobs.readPath);   // the jobs the safety read on show was made for: Start is held only for a job it covers
   const jobs = useRead<{ rows: { id: string; company_id: string; sections: { id: string; cost_centres: { id: string }[] }[] }[] }>('/jobs');
@@ -399,12 +407,23 @@ function SignedIn({ me }: { me: Me }) {
       )}
     </>
   );
+  // The tag that was tapped: its job when it is not already on today's list, or why it could not be opened, in the Worker's own words.
+  const tagPart = !tagId || !canTag ? null : (
+    <>
+      <Heading>{SITE_TAG_WORDS.section as string}</Heading>
+      {tagRead.error && !tagRow ? <Notice tone="warn">{tagRead.error}</Notice>
+        : !tagRow ? <Body tone="muted">{SITE_TAG_WORDS.loading as string}</Body>
+        : !tagRow.scheduled ? jobRow(tagRow, false) : null}
+      {!!tagRow && <Body tone="muted">{SITE_TAG_WORDS.from as string}</Body>}
+      <Button kind="plain" icon="close-outline" onPress={clearSiteTag}>Close the site tag</Button>
+    </>
+  );
   const schedPart = (
     <>
       <Heading>Scheduled today</Heading>
       {!sched.data ? <Body tone="muted">{sched.error || 'Loading…'}</Body>
-        : sched.data.rows.filter(r => r.work_date === today).length === 0 ? <Empty icon="calendar-outline">Nothing published for you today.</Empty>
-        : sched.data.rows.filter(r => r.work_date === today).map(r => jobRow(r, false))}
+        : todays.length === 0 ? <Empty icon="calendar-outline">Nothing published for you today.</Empty>
+        : todays.map(r => jobRow(r, false))}
       {(!focus || showAll) && !!sched.data && sched.data.rows.some(r => r.work_date === addDaysIso(today, 1)) && (
         <>
           <Heading>Tomorrow</Heading>
@@ -449,10 +468,10 @@ function SignedIn({ me }: { me: Me }) {
       {open.offlineAt !== null && <Notice tone="warn" icon="cloud-offline-outline">{`No signal. Showing what was saved at ${fmtTime(open.offlineAt)}.`}</Notice>}
       {wide ? (
         <Panes
-          main={<>{dayOffPart}{heroPart}{tasksPart}{schedPart}{weekSchedPart}{hoursPart}</>}
+          main={<>{dayOffPart}{heroPart}{tagPart}{tasksPart}{schedPart}{weekSchedPart}{hoursPart}</>}
           side={<>{failedBoxPart}{menuPart}{bookedPart}{focusBoxPart}{newsPart}{onboardPart}{approvePart}{waitingPart}{todoPart}</>} />
       ) : (
-        <>{menuPart}{dayOffPart}{heroPart}{tasksPart}{failedBoxPart}{bookedPart}{focusBoxPart}{newsPart}{onboardPart}{approvePart}{waitingPart}{todoPart}{schedPart}{weekSchedPart}{hoursPart}</>
+        <>{menuPart}{dayOffPart}{heroPart}{tagPart}{tasksPart}{failedBoxPart}{bookedPart}{focusBoxPart}{newsPart}{onboardPart}{approvePart}{waitingPart}{todoPart}{schedPart}{weekSchedPart}{hoursPart}</>
       )}
 
     </Screen>

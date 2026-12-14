@@ -14,6 +14,14 @@ on:
         description: Send the finished build to TestFlight
         type: boolean
         default: true
+      lock_clock:
+        description: Include the lock-screen clock card (a Live Activity). The first build with it needs the Apple account to sign a second target
+        type: boolean
+        default: false
+      siri:
+        description: Include the Siri shortcuts (clock on, clock off, raise a PO, report a hazard). Each one only opens the app at a screen
+        type: boolean
+        default: false
 jobs:
   ios:
     runs-on: ubuntu-latest
@@ -31,10 +39,12 @@ jobs:
       - run: npm run check
       # The build's own number and commit, shown on the More tab (read by app.config.js). The same run number the Android build uses.
       - run: |
-          node -e "require('fs').writeFileSync('build-info.json', JSON.stringify({ build: Number(process.env.N), commit: process.env.C }))"
+          node -e "require('fs').writeFileSync('build-info.json', JSON.stringify({ build: Number(process.env.N), commit: process.env.C, lockClock: process.env.L === 'true', siri: process.env.S === 'true' }))"
         env:
           N: ${{ github.run_number }}
           C: ${{ github.sha }}
+          L: ${{ inputs.lock_clock }}
+          S: ${{ inputs.siri }}
       - run: npx --yes eas-cli@latest build --platform ios --profile ${{ inputs.server }} --non-interactive --wait
       - if: ${{ inputs.testflight }}
         run: npx --yes eas-cli@latest submit --platform ios --profile ${{ inputs.server }} --latest --non-interactive --wait

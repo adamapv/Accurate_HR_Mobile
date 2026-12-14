@@ -15,6 +15,14 @@ on:
         type: choice
         options: [iPhone, iPad]
         default: iPhone
+      lock_clock:
+        description: Include the lock-screen clock card (a Live Activity), to prove the app builds and opens with it
+        type: boolean
+        default: false
+      siri:
+        description: Include the Siri shortcuts (clock on, raise a PO, report a hazard), to prove the app builds and opens with them
+        type: boolean
+        default: false
 jobs:
   simulator:
     runs-on: macos-latest
@@ -22,6 +30,8 @@ jobs:
       APP_ENV: ${{ inputs.server }}
       BUILD_NUMBER: ${{ github.run_number }}
       BUILD_COMMIT: ${{ github.sha }}
+      IOS_LOCK_CLOCK: ${{ inputs.lock_clock && '1' || '0' }}
+      IOS_SIRI: ${{ inputs.siri && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

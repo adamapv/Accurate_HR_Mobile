@@ -2,12 +2,17 @@
 // Which folders show is the Worker's call; the way back up, a file's line, where a listing and a file come from and the words are the web app's own rules
 // (shared/field-core.js). It needs signal, and a file fetched to open is deleted again as soon as the share sheet closes.
 import { useState } from 'react';
-import { Redirect } from 'expo-router';
+import { Alert } from 'react-native';
+import { Redirect, router } from 'expo-router';
+import { can } from '@shared/access.js';
 import { SHARED_DOCS, SHARED_FOLDER_EMPTY, sharedCrumbs, sharedDown, sharedEmpty, sharedEntryMeta, sharedFilePath, sharedJoin, sharedListPath, sharedReady, sharedSaid, sharedUp } from '@shared/field-core.js';
 import { useSession } from '@/lib/session';
 import { useRead } from '@/lib/use-read';
 import { fmtDate } from '@/lib/dates';
-import { openFile } from '@/lib/open-file';
+import { dropFile, fetchFile, openFile } from '@/lib/open-file';
+import { hand } from '@/lib/handoff';
+import { canMarkUp, markUp } from '@/lib/markup';
+import { MARKUP_WORDS, markedUp, markupKind } from '@/lib/markup-core';
 import { Body, Button, Empty, List, Notice, Problem, Row, Screen, Title } from '@/ui';
 
 type Folder = { id: string; label: string };
@@ -54,6 +59,25 @@ export default function SharedDocs() {
     catch (err) { setProblem(err instanceof Error ? err.message : 'Couldn’t open the file.'); }
     setBusy('');
   };
+  // Mark up (iPhone and iPad, a PDF or a picture, for someone who can send in a chat): the file is fetched, Apple's own markup tools draw on a copy, and the
+  // copy is handed to the chat picker. The file fetched is deleted either way; the Dropbox original is never touched (the link only reads).
+  const offersMarkup = (e: Entry) => !!markupKind(e.name) && can(state.me.access, 'chat', 'edit') && canMarkUp();
+  const mark = async (e: Entry) => {
+    setBusy(e.name); setProblem('');
+    let file: Awaited<ReturnType<typeof fetchFile>> | null = null;
+    try {
+      file = await fetchFile(sessionId(), sharedFilePath(folder.id, sharedJoin(path, e.name)) as string, e.name);
+      const made = markedUp(e.name, await markUp(file.uri));
+      if (!made) setProblem(MARKUP_WORDS.nothing);
+      else router.push({ pathname: '/send-to-chat', params: { file: hand(made) } });
+    } catch (err) { setProblem(err instanceof Error ? err.message : MARKUP_WORDS.failed); }
+    dropFile(file);
+    setBusy('');
+  };
+  const press = (e: Entry) => {
+    if (!offersMarkup(e)) return void open(e);
+    Alert.alert(e.name, undefined, [{ text: MARKUP_WORDS.open, onPress: () => { void open(e); } }, { text: MARKUP_WORDS.markUp, onPress: () => { void mark(e); } }, { text: MARKUP_WORDS.cancel, style: 'cancel' }]);
+  };
   return (
     <Screen>
       <Title>{here.label}</Title>
@@ -64,7 +88,7 @@ export default function SharedDocs() {
         <List>
           {listing.data!.entries.map((e, n, all) => e.type === 'folder'
             ? <Row key={e.name} icon="folder-outline" tint="blue" title={e.name} onPress={() => { setProblem(''); setPath(sharedJoin(path, e.name) as string); }} last={n === all.length - 1} />
-            : <Row key={e.name} icon="document-outline" tint="slate" title={e.name} sub={busy === e.name ? 'Opening…' : sharedEntryMeta(e, day) as string} onPress={busy ? undefined : () => { void open(e); }} last={n === all.length - 1} />)}
+            : <Row key={e.name} icon="document-outline" tint="slate" title={e.name} sub={busy === e.name ? 'Opening…' : sharedEntryMeta(e, day) as string} onPress={busy ? undefined : () => press(e)} last={n === all.length - 1} />)}
         </List>
       )}
     </Screen>

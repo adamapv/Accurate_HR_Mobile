@@ -1,4 +1,4 @@
-// More: who is signed in, this build, and Sign out. Chat, POs, My leave, My expenses, Plant check-out, My qualifications, My documents, My assets and My forms open from here. The rest of the Field view's More (device settings, onboarding, performance) joins it as it is built.
+// More: who is signed in, this build, and Sign out. Chat, POs, My leave, My expenses, Plant check-out, My qualifications, My documents, My assets, My forms and the Fall gauge open from here. The rest of the Field view's More (device settings, onboarding, performance) joins it as it is built.
 // The sentence that says what is still in the browser is kept in step with what the app has: change it whenever a screen is added.
 import { Linking, View } from 'react-native';
 import { router } from 'expo-router';
@@ -11,6 +11,7 @@ import { API_URL, APP_BUILD, APP_ENV } from '@/lib/config';
 import { useOutbox } from '@/lib/use-outbox';
 import { useRead } from '@/lib/use-read';
 import { LOCK_WORDS } from '@/lib/lock-core';
+import { FALL_WORDS } from '@/lib/fall-core';
 import { useLock } from '@/lock';
 import * as Clipboard from 'expo-clipboard';
 import { crashText, forgetCrash, lastCrash, SAFE_MODE } from '@/lib/crash';
@@ -80,7 +81,8 @@ export default function More() {
         {can(me.access, 'leave') && <Row icon="calendar-outline" tint="amber" title="My leave" sub="Your balances and requests" onPress={() => router.push('/leave')} />}
         <Row icon="cash-outline" tint="green" title="My expenses" sub="Claim fuel, materials and travel" onPress={() => router.push('/expenses')} />
         {can(me.access, 'allowances') && <Row icon="wallet-outline" tint="teal" title="My allowances" sub="What your time on jobs has earned" onPress={() => router.push('/allowances')} />}
-        <Row icon="car-outline" tint="orange" title="Plant check-out" sub="Take a truck, machine or trailer, or hand one back" onPress={() => router.push('/plant')} last />
+        <Row icon="car-outline" tint="orange" title="Plant check-out" sub="Take a truck, machine or trailer, or hand one back" onPress={() => router.push('/plant')} last={!can(me.access, 'site_tools')} />
+        {can(me.access, 'site_tools') && <Row icon="analytics-outline" tint="teal" title={FALL_WORDS.row} sub={FALL_WORDS.rowSub} onPress={() => router.push('/fall-gauge')} last />}
       </List>
 
       <Heading>My records</Heading>

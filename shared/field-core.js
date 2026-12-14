@@ -176,6 +176,8 @@ export function cardDraft({ card, form, rows, onActivity, firstJob, activityName
   // Exact times stay exact: a clock on/off (not by-hand time) says so, since a clock-off that waited
   // on the phone arrives as one new card. A server card also says when the phone last saw it.
   if (!manual && body.clock_off) body.source = 'clock';
+  // A new card started from a site tag names it, as long as it is still on the tag's job (the form may have been changed to another).
+  if (isNew && card.tag_id && !onActivity && String(rows[0].job_id) === String(card.job_id) && String(rows[0].company_id || '') === String(card.company_id || '')) body.tag_id = card.tag_id;
   if (!isNew && !isLocal && card.updated_at) body.expected_updated_at = card.updated_at;
   const local_card = { ...card, ...body, id: undefined, updated_at: undefined, expected_updated_at: undefined, source: card.source || (manual ? 'manual' : 'clock'),
     job_label: onActivity ? null : firstJob ? `#${firstJob.id} ${firstJob.name || ''}`.trim() : card.job_label || (rows[0].job_id ? `#${rows[0].job_id}` : null),
@@ -184,6 +186,34 @@ export function cardDraft({ card, form, rows, onActivity, firstJob, activityName
     method: isNew ? 'POST' : 'PUT', path: isNew ? '/job-cards' : `/job-cards/${card.id}`, body, local_card };
   return { draft, done: { clockedOff: !isNew && !card.clock_off && !!form.clock_off, finished: !!form.clock_off, work_date: form.work_date } };
 }
+
+// ---- site tags (a sticker at a site that opens the app on that job; GET /site-tags/<id>) ----
+export const SITE_TAG_WORDS = {
+  section: 'Site tag',
+  loading: 'Reading the site tag…',
+  none: 'That site tag isn’t one of your company’s, or site tags aren’t part of your access level.',
+  from: 'Start here clocks you on to this job, after the usual safety checks.',
+};
+// What a tag's id looks like (the Worker's own check): anything else is not asked about.
+export const SITE_TAG_ID = /^stg_[A-Za-z0-9_-]{6,60}$/;
+// The tag's id from a link (https://…/tag/<id>) or from the id itself; '' when it is neither.
+export function siteTagIdFrom(link) {
+  const s = String(link || '').trim(), m = s.match(/\/tag\/([^/?#]+)/) || s.match(/[?&]tag=([^&#]+)/);
+  const id = m ? decodeURIComponent(m[1]) : s;
+  return SITE_TAG_ID.test(id) ? id : '';
+}
+// The tag's job as a row of today's schedule, so Home draws it and starts it exactly as it does a scheduled job (the same safety checks, the same Start).
+// `rows` is the person's schedule: when the job is already on today's list, that row is used, with the tag named on it.
+export function siteTagRow(tag, today, rows = []) {
+  if (!tag || !tag.job_id) return null;
+  const same = r => !r.activity && r.work_date === today && String(r.job_id) === String(tag.job_id) && String(r.company_id || '') === String(tag.company_id || '');
+  const on = (rows || []).find(same);
+  return on ? { ...on, tag_id: tag.id, scheduled: true }
+    : { work_date: today, company_id: tag.company_id, job_id: tag.job_id, job_name: tag.job_name || null, activity: null, customer_name: null, site_name: tag.label || null,
+        site_address: tag.site_address || null, site_lat: null, site_lng: null, site_id: null, notes: null, crew: [], plant: [], tag_id: tag.id, scheduled: false };
+}
+// Today's rows with the tag's job marked, so the job is drawn once: on its own at the top when it is not on today's list.
+export const withSiteTag = (rows, tagRow) => !tagRow?.scheduled ? rows : rows.map(r => (!r.activity && r.work_date === tagRow.work_date && String(r.job_id) === String(tagRow.job_id) && String(r.company_id || '') === String(tagRow.company_id || '') ? tagRow : r));
 
 // ---- the clock ----
 // When a rest period ends, in words: "6:30 pm today", "4:00 pm tomorrow", else the date as `fmtDate` writes it.
