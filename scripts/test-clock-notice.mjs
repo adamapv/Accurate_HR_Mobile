@@ -29,6 +29,7 @@ check(/LOCK_CLOCK = Platform\.OS === 'ios' && HAS_LOCK_CLOCK && !SAFE_MODE/.test
 check(/'widget';/.test(layout) && !/^import (?!type)/m.test(layout) && !/useTheme|useSession|@shared/.test(layout), 'the card’s layout loads nothing into the app and uses nothing of the app’s: only what it is given');
 check(/if \(card && await showClockActivity\(card\)\)/.test(notice) && notice.indexOf('showClockActivity(card)') < notice.indexOf('await allowed()'), 'the card is shown in place of the notification, and the notification is still there when the phone will not show a card');
 check(/await endClockActivity\(\)/.test(clear), 'clocking off, signing out and a new sign-in take the card down with the notification');
+check(/const pushIos = process\.env\.IOS_PUSH === '1' \|\| info\.pushIos === true/.test(config) && /os === 'android' \? HAS_PUSH : HAS_PUSH_IOS/.test(read('../src/lib/push.ts')), 'an iPhone registers for the Worker’s notifications only in a build that asks for it');
 check(/const lockClock = process\.env\.IOS_LOCK_CLOCK === '1' \|\| info\.lockClock === true/.test(config) && /\.\.\.\(lockClock \? \[\['expo-widgets'/.test(config) && !/^\s*'expo-widgets'/m.test(config), 'a build has the card’s target only when it asks for it');
 check(JSON.stringify(pkg.expo?.autolinking?.android?.exclude) === JSON.stringify(['expo-widgets', '@expo/ui']), 'neither package is built into the Android app');
 
