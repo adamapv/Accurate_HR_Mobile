@@ -8,6 +8,7 @@ const read = f => readFileSync(new URL(f, import.meta.url), 'utf8');
 
 // file -> the routes it may use (a route is the path before any ? or template part)
 const SCREENS = {
+  '../src/rich.tsx': ['/announcements/picture'],
   '../src/news.tsx': ['/announcements', '/announcements/read'],
   '../src/work-history.tsx': ['/work-history/mine'],
   '../src/app/calendar.tsx': ['/calendar'],

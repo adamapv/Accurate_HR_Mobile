@@ -54,7 +54,7 @@ export function CompanyNews() {
             </View>
             <Body strong>{a.title}</Body>
             <Body tone="muted">{[a.author_name, fmtDate(a.created_at)].filter(Boolean).join(' · ')}</Body>
-            {expanded && a.body_html ? <RichText value={a.body_html} /> : !!a.body && <Body numberOfLines={expanded ? undefined : 3}>{a.body}</Body>}
+            {expanded && a.body_html ? <RichText value={a.body_html} pictures /> : !!a.body && <Body numberOfLines={expanded ? undefined : 3}>{a.body}</Body>}
             {!!a.requires_ack && (a.acknowledged ? <Pill tone="ok">Acknowledged</Pill>
               : <Button icon="checkmark-circle-outline" onPress={() => { void mark(a, true); }} busy={busy === a.id}>I’ve read and understood</Button>)}
             {long && <Button kind="plain" onPress={() => { setOpen(o => ({ ...o, [a.id]: !expanded })); if (!expanded && !a.read && !a.requires_ack) void mark(a, false); }}>{expanded ? 'Show less' : 'Read more'}</Button>}

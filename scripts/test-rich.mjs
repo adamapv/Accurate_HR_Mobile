@@ -27,5 +27,8 @@ check(parseRich('<p>Unknown <blink>tag</blink> kept as text</p>')[0].runs.map(r 
 check(parseRich('<p class="i2">Indented</p>')[0].indent === 2 && parseRich('<p>x</p><hr class="pb"><p>y</p>').map(x => x.kind).join() === 'p,break,p', 'an indent and a page break are kept');
 check(decode('&lt;b&gt; &#39;q&#x27; &nbsp;&unknown;') === "<b> 'q'  &unknown;", 'entities read as their characters');
 
+b = parseRich(sanitizeRich('<p>See:</p><p class="pic"><img data-pic="annpic_abcdefgh12" width="800" height="600" alt="Gate" data-size="s"></p><p>After</p>', { images: true }));
+check(b.map(x => x.kind).join() === 'p,pic,p' && b[1].id === 'annpic_abcdefgh12' && b[1].width === 800 && b[1].height === 600 && b[1].alt === 'Gate' && b[1].small, 'a picture in company news is its own block, named by id, with its shape');
+check(!parseRich(sanitizeRich('<p class="pic"><img data-pic="annpic_abcdefgh12"></p>')).some(x => x.kind === 'pic') && !JSON.stringify(parseRich(sanitizeRich('<p class="pic"><img src="https://x.test/a.png" data-pic="nope"></p>', { images: true }))).includes('x.test'), 'without the option, or with an id that is not a picture’s, no picture is drawn and no address ever is');
 console.log(failures ? `\n${failures} failed` : '\nAll rich text checks passed');
 process.exit(failures ? 1 : 0);
