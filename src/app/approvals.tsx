@@ -79,7 +79,7 @@ function Queue({ kind }: { kind: Kind }) {
     if (kind.key !== 'leave') return decide(r, 'approve');
     if (!leaveShortAsk([r], null, fmt.fmtHours)) return decide(r, 'approve');
     setBusy(r.id);
-    const types = await api<{ rows: { id: string; name: string; paid: boolean }[] }>('/leave-types').catch(() => null);
+    const types = await api<{ rows: { id: string; name: string; paid: boolean; short_top_up?: number | null }[] }>('/leave-types').catch(() => null);
     setBusy('');
     const ask = leaveShortAsk([r], types?.rows || [], fmt.fmtHours) as { title: string; body: string; label: string; options: string[][] } | null;
     if (ask) setShort({ r, ask }); else void decide(r, 'approve');

@@ -146,6 +146,12 @@ export const AREAS = [
   // job), from a nightly copy of simPRO's job totals. A company-wide yes or no: a job belongs to the company, not to a person's team. Cost, overhead and margin are what a company
   // keeps to itself, so these are their own area and not part of Reports, and the Claude connector never carries them. A new area, so it ships switched off (heldBack): only the Owner
   // level has it until a level is given it.
+  // Labour history (15 Dec 2026): from the schedule board, who has worked on a job and for how many hours, and which jobs a person has worked on most, over any period. Hours worked
+  // (time logged here, and simPRO's schedule history from before it), never what was planned, and never pay or cost. A company-wide yes or no: the list for a job names everyone who
+  // worked on it, whoever's team they are in. It is opened from the board, so the person needs the Schedule board as well. A new area, so it ships switched off (heldBack): only the
+  // Owner level has it until a level is given it.
+  { key: 'labour_history', label: 'Labour history', group: 'Operations', scopes: COMPANY, actions: [], live: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'On the schedule board: who has worked on a job and for how many hours, and the jobs a person has worked on most, over any period. Company-wide, so Yes is everyone’s hours on every job. It is opened from the board, so it needs Schedule (Their team or Everyone) as well. No pay or cost is shown.' },
   { key: 'job_reports', label: 'Job reports', group: 'Operations', scopes: COMPANY, actions: [], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'What each job costs against what it sells and has billed: cost against billing, profitability, billing position and a job’s cost centres. Company-wide, so Yes is every job’s figures, margins and overhead.' },
   // Bookings (20 Nov 2026): one person booked for a start time and a duration, several a day (a surveyor's calendar), optionally linked to a job. Their own is
@@ -193,6 +199,13 @@ export const AREAS = [
   // Can change does its work. Mechanics and admins as standard; a manager has neither.
   { key: 'workshop', label: 'Workshop and plant', group: 'Operations', scopes: COMPANY, actions: [EDIT], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'Plant, work orders, defects, parts and servicing.' },
+  // Report a defect (16 Dec 2026): logging a fault on any plant item from the Field view (Log a defect, under the clock on Home and in More), without the workshop. The person
+  // chooses the item, says what is wrong and how bad it is, and can add photos; it goes in the workshop's defect register and the people who do the workshop's work are told. A
+  // company-wide yes or no with no ticks: it opens nobody's records (the plant list is already every signed-in person's) and changes nothing but the new defect. Tagging the item
+  // out of service stays the workshop's (Workshop and plant with Can change), whose people have the same button without this area. A new area, so it ships switched off
+  // (heldBack): only the Owner level has it until a level is given it.
+  { key: 'defect_reports', label: 'Report a defect', group: 'Operations', scopes: COMPANY, actions: [], live: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'Logging a fault on a machine or vehicle from the Field view, with photos. It goes on the workshop’s defect list and the workshop is told. Tagging the item out of service stays with Workshop and plant.' },
   // Safety and WHS (live 23 Nov 2026). There is no None: everyone can always report a hazard or an incident, read the hazard register and see what they reported. The
   // scope is whose incidents they see, and the names on them; Can change is editing, investigating and closing, corrective actions, and (with Everyone) the summary.
   { key: 'whs', label: 'Safety and WHS', group: 'Operations', scopes: ['own', 'team', 'all'], actions: [EDIT], live: true,
@@ -208,6 +221,11 @@ export const AREAS = [
   { key: 'recharges', label: 'Intercompany recharges', group: 'Operations', scopes: COMPANY, actions: [EDIT], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'Hours worked on another company’s jobs, and the invoices raised for them.' },
 
+  // Our company details (17 Dec 2026): the read-only page under Me that lists the business's companies (name, ABN, ACN, address) and its central email addresses.
+  // A plain yes with nothing to tick: the details are entered in Settings → Company details, which is Company setup's. A new area, so it ships switched off
+  // (heldBack): only the Owner level has it until a level is given it.
+  { key: 'company_info', label: 'Our company details', group: 'Team', scopes: COMPANY, actions: [], live: true,
+    scopeLabels: { all: 'Yes' }, blurb: 'The read-only page under Me with your company names, ABNs and ACNs, addresses and central email addresses. They are entered in Settings → Company details by whoever has Company setup.' },
   { key: 'company_setup', label: 'Company setup and libraries', group: 'Admin', scopes: COMPANY, actions: [EDIT], live: true,
     scopeLabels: { all: 'Yes' }, blurb: 'Company details, categories, contract templates, policies, forms, announcements, timesheet profiles and imports.' },
   { key: 'access', label: 'Access levels', group: 'Admin', scopes: COMPANY, actions: [EDIT], live: true,
@@ -307,6 +325,8 @@ const DEFAULTS = {
   plant_schedule: heldBack(G('all', 'edit')),
   // New (14 Dec 2026), so it ships switched off: the Owner level sees every job's costs and margins, and turns it on for the levels that should.
   job_reports: heldBack(G('all')),
+  // New (15 Dec 2026), so it ships switched off: the Owner level sees who has worked on a job and a person's jobs from the board, and turns it on for the levels that plan.
+  labour_history: heldBack(G('all')),
   // New (14 Dec 2026), so it ships switched off: the Owner level has the phone app's site tools, and turns them on for the levels that should.
   site_tools: heldBack(G('all')),
   // New (14 Dec 2026), so it ships switched off: the Owner level makes and uses site tags, and turns them on for the levels that should.
@@ -326,6 +346,9 @@ const DEFAULTS = {
   // Requests (5 Dec 2026) added Can decide exceptions, a new tick: managers start with it for their team, admins and owners for everyone, so nothing changes until someone asks for an exception.
   uniforms: rolesGrant(G('own'), G('team', 'approve'), G('all', 'edit', 'approve')),
   workshop: { user: NONE, mechanic: G('all', 'edit'), manager: NONE, admin: G('all', 'edit'), owner: G('all', 'edit') },
+  // New (16 Dec 2026), so it ships switched off: the Owner level can log a defect from the Field view, and turns it on for the levels that should.
+  defect_reports: heldBack(G('all')),
+  company_info: heldBack(G('all')),
   whs: rolesGrant(G('own'), G('team'), G('all', 'edit')),
   // Admins and owners only while the phone's Start and Finish flow was being built; since 31 Oct 2026 (ACC-361) the standard Employee and Mechanic
   // levels read and sign on to the SWMS on their jobs and tick the checklists (their own records), Manager sees the team's, Admin and Owner everything
