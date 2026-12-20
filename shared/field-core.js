@@ -915,6 +915,31 @@ export function plantSaid({ item, mode, defect, res }) {
 // A failed pre-start at check-out comes back as a refusal, but it is a finished job (recorded and tagged), not something to try again.
 export const plantFaultRecorded = (failing, message) => !!failing && /failed its pre-start/.test(String(message || ''));
 
+// ---- log a defect (16 Dec 2026) ----
+// Home's Log a defect (and the row in More): a fault on any plant item, sent to the workshop's defect register from the phone (POST plant/defects). It is offered to a level
+// with the Report a defect area, and to the people who do the workshop's work (Workshop and plant with Can change), who alone may also tag the item out of service.
+// `can` is (area, need) → yes or no, for the person signed in.
+export const DEFECT_SEVERITIES = ['low', 'medium', 'high', 'critical'];
+export const DEFECT_WORDS = {
+  button: 'Log a defect', title: 'Log a defect', sub: 'Tell the workshop about a fault on a machine or vehicle.', more: 'Tell the workshop about a fault on a machine or vehicle',
+  item: 'Plant item', choose: 'Choose…', wrong: 'What’s wrong', severity: 'Severity', photos: 'Photos', tagOut: 'Tag it out of service until it’s fixed', submit: 'Log defect',
+  noPlant: 'There is no plant to choose from yet.', needsSignal: 'Needs signal: a defect goes straight to the workshop.'
+};
+export const canLogDefect = can => !!(can('defect_reports') || can('workshop', 'edit'));
+export const canTagOut = can => !!can('workshop', 'edit');
+// The form as it opens.
+export const defectStart = () => ({ asset_id: '', description: '', severity: 'medium', out_of_service: false });
+// The plant to choose from (the rows of GET plant/available), by name: [{ id, label }], with the registration beside the name when the item has one.
+export const defectPlant = rows => (rows || []).map(r => ({ id: r.id, label: r.name + (r.registration_number ? ` (${r.registration_number})` : '') })).sort((a, b) => a.label.localeCompare(b.label));
+// What stands in the way of sending it, in the order of the form ([] when nothing does).
+export const defectProblems = form => [!form?.asset_id && 'Choose the plant item.', !String(form?.description || '').trim() && 'Say what’s wrong.'].filter(Boolean);
+// What is sent. The out-of-service tick goes only from someone who may tag an item out (the Worker refuses it from anyone else).
+export const defectDraft = (form, photos, can) => ({ path: '/plant/defects', body: {
+  asset_id: form.asset_id, description: String(form.description || '').trim(), severity: DEFECT_SEVERITIES.includes(form.severity) ? form.severity : 'medium',
+  photos: photos || [], ...(form.out_of_service && canTagOut(can) ? { out_of_service: true } : {}) } });
+// What to say once it is saved (`res` is the Worker's answer).
+export const defectSaid = res => res?.out_of_service ? 'Defect logged and tagged out of service.' : 'Defect logged. It is on the workshop’s list.';
+
 // The pre-start checks: `cfg` is GET plant/:id/prestart-form ({ required, photo_required, items: [labels] }), `answers` is { [label]: { result, note } },
 // `photos` the keys of the photos sent. → { required, ready, failed, prestart } (prestart is what the Worker takes).
 export const PRESTART_HEAD = 'Pre-start checks';
@@ -1790,12 +1815,15 @@ export function leaveShortChoiceText(r, fmtHours) {
   return !c?.choice ? '' : c.choice === 'unpaid' ? 'Hours not covered: unpaid' : 'Hours not covered: taken as other leave';
 }
 // Approving leave that is expected to take the balance below nothing asks first what happens to the hours not covered (30 Nov 2026), for one request or several approved together:
-// all of it as the leave asked for, the rest as another paid leave type, or the rest unpaid. `rows` are the requests being approved (as the approver's list gives them) and `types`
+// all of it as the leave asked for, the rest as another paid leave type (one the company lets top up other leave: leaveCanTopUp), or the rest unpaid. `rows` are the requests being approved (as the approver's list gives them) and `types`
 // the company's leave types (GET /leave-types → rows). null when nothing goes short, so nothing needs asking. Else the question: { title, label, body, options: [[key, words]] }
 // where a key is 'keep', 'leave:<type id>' or 'unpaid'. The same question is asked on a computer and on a phone.
 // `more` (optional) puts the person's other balances in front of the approver: { fmtDate, options: Map(request id → the options of GET /leave-requests/:id/short-options) }. With
 // it the question lists, for each request that goes short, each other paid leave type with what they are expected to have on the day the leave starts and what taking the hours
 // not covered from it would leave; without it the question is as it was.
+// Which leave types may top up another that runs short (21 Dec 2026): a paid one whose tick, Can top up other leave, has not been taken off (short_top_up 0). A leave type from
+// a server that sends no such field is offered, as every paid leave type was.
+export const leaveCanTopUp = t => !!t && !!t.paid && t.short_top_up !== 0;
 export const leaveShortOptionText = (o, fmtHours) => o.balance_at_start == null ? `${o.name}: no balance on record`
   : `${o.name}: about ${fmtHours(o.balance_at_start)} on the day, ${fmtHours(o.balance_after)} after${o.enough ? '' : ' (not enough)'}`;
 export function leaveShortAsk(rows, types, fmtHours, more) {
@@ -1807,10 +1835,10 @@ export function leaveShortAsk(rows, types, fmtHours, more) {
   if (!short.length) return null;
   const one = short.length === 1 && rows.length === 1 ? short[0] : null;
   const typeIds = new Set(short.map(x => x.r.leave_type_id));
-  const others = (types || []).filter(t => t.paid && !(typeIds.size === 1 && typeIds.has(t.id)));
+  const others = (types || []).filter(t => leaveCanTopUp(t) && !(typeIds.size === 1 && typeIds.has(t.id)));
   return one ? { title: `${one.r.employee_name} is short ${fmtHours(one.hours)} of ${one.r.type_name}`, label: 'The hours not covered', confirmLabel: 'Approve',
     body: `This leave is ${fmtHours(Number(one.r.hours_requested))}. They are expected to have ${fmtHours(one.f.at_start)} on the day it starts, so ${fmtHours(one.hours)} is not covered.`
-      + (theirs(one) ? `\n\nTheir other leave on ${day(one.r)}, and what taking the ${fmtHours(one.hours)} from it would leave:\n${lines(one).join('\n') || 'No other paid leave types.'}\n\n` : ' ')
+      + (theirs(one) ? `\n\nTheir other leave on ${day(one.r)}, and what taking the ${fmtHours(one.hours)} from it would leave:\n${lines(one).join('\n') || 'No other leave is set to top it up.'}\n\n` : ' ')
       + 'Choose what happens to those hours. It can still be changed in the pay cycle.',
     options: [['keep', `Approve all of it as ${one.r.type_name} (the balance goes below nothing)`],
       ...others.map(t => { const o = (theirs(one) || []).find(v => v.leave_type_id === t.id); return [`leave:${t.id}`, `Take the ${fmtHours(one.hours)} as ${t.name}${!o ? '' : o.balance_at_start == null ? ' (no balance on record)' : ` (${fmtHours(o.balance_at_start)} on the day${o.enough ? '' : ', not enough'})`}`]; }),
